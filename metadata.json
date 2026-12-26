@@ -1,0 +1,6 @@
+{
+  "name": "カフェ経営＆座席案内シミュレーション",
+  "description": "時間帯ごとの客層変化や座席案内ルールを調整し、売上・機会損失・座席稼働率のバランスを検証できるカフェ経営シミュレーションプロトタイプ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

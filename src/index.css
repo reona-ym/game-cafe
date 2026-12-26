@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+    font-feature-settings: "palt";
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", "Noto Sans JP", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
