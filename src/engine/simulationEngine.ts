@@ -207,7 +207,7 @@ export function createInitialSimulationState(): SimulationState {
     isDayFinished: false,
     nextCustomerId: 1,
     nextLogId: 2,
-    nextSpawnInMinutes: 1.5,
+    nextSpawnInMinutes: 0.8,
     seats: createInitialSeats(),
     waitingQueue: [],
     staff: createInitialStaff(),
@@ -276,18 +276,18 @@ function pickWeighted<T>(items: Array<{ value: T; weight: number }>): T {
 
 function getNextSpawnInterval(minute: number): number {
   if (minute < 11 * 60 + 30) {
-    return randRange(9, 17);
+    return randRange(7.2, 12.8);
   }
   if (minute < 13 * 60 + 30) {
-    return randRange(3.8, 7.6);
+    return randRange(3.2, 6.0);
   }
   if (minute < 14 * 60) {
-    return randRange(8, 13);
+    return randRange(6.2, 10.0);
   }
   if (minute < 17 * 60) {
-    return randRange(5.2, 10.2);
+    return randRange(4.2, 7.8);
   }
-  return randRange(8.5, 14.5);
+  return randRange(6.8, 11.2);
 }
 
 function spawnCustomerForPeriod(state: SimulationState): void {
@@ -749,7 +749,9 @@ export function stepSimulation(
         state.pendingOrderPreviews.push({
           customerId: staff.targetCustomer.id,
           partySize: staff.targetCustomer.partySize,
+          targetSeatId: staff.targetSeatId,
           targetSeatLabel: seatLabel,
+          isWholeEightTable: willOccupyWholeEight,
           orders: staff.targetCustomer.memberOrders,
           createdAtMinute: state.currentMinute,
         });

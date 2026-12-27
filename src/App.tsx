@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  FastForward,
+  FileText,
+  Pause,
+  Play,
+  RotateCcw,
+  ScrollText,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   DEFAULT_RULES,
   GAME_MINUTES_PER_REAL_SEC,
@@ -8,10 +17,16 @@ import {
   appendLog,
   createInitialSimulationState,
   formatGameTime,
+  formatYen,
   getTimePeriod,
   stepSimulation,
 } from './engine/simulationEngine';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH, renderCafeCanvas } from './canvas/renderCafeCanvas';
+import {
+  FloorVisualState,
+  LOGICAL_HEIGHT,
+  LOGICAL_WIDTH,
+  renderCafeCanvas,
+} from './canvas/renderCafeCanvas';
 import {
   OrderPreviewEvent,
   SeatingRules,
@@ -20,16 +35,16 @@ import {
 } from './types/simulation';
 import { ControlPanel } from './components/ControlPanel';
 import {
+  ActiveOrderPreview,
   ORDER_PREVIEW_DURATION_SEC,
   OrderPreviewPanel,
 } from './components/OrderPreviewPanel';
 import { OperationLog } from './components/OperationLog';
 import { ResultModal } from './components/ResultModal';
 
-interface ActiveOrderPreview {
-  event: OrderPreviewEvent;
-  remainingSec: number;
-}
+type DrawerTab = 'none' | 'settings' | 'log';
+
+const FLOOR_PAUSE_SEC = 2.4;
 
 interface HudSnapshot {
   currentMinute: number;
@@ -74,9 +89,11 @@ export default function App() {
   const rulesRef = useRef<SeatingRules>({ ...DEFAULT_RULES });
   const speedRef = useRef<SimSpeed>(1);
 
-  // Real-time 5-second order preview state (non-blocking to simulation)
+  // Real-time order preview & guaranteed floor interval state (non-blocking to simulation)
   const previewQueueRef = useRef<OrderPreviewEvent[]>([]);
   const activePreviewRef = useRef<ActiveOrderPreview | null>(null);
+  const floorPauseRemainingRef = useRef<number>(0);
+  const recentSeatHighlightRef = useRef<FloorVisualState['recentSeatHighlight']>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +104,8 @@ export default function App() {
     extractSnapshot(simRef.current, null, 0),
   );
   const [showResultModal, setShowResultModal] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<DrawerTab>('none');
+  const [dismissedPreviewId, setDismissedPreviewId] = useState<number | null>(null);
 
   const drawFrame = useCallback(() => {
     const canvas = canvasRef.current;
@@ -94,8 +113,8 @@ export default function App() {
     if (!canvas || !wrap) return;
 
     const rect = wrap.getBoundingClientRect();
-    const availW = Math.max(320, rect.width - 20);
-    const availH = Math.max(220, rect.height - 20);
+    const availW = Math.max(240, rect.width - 12);
+    const availH = Math.max(180, rect.height - 12);
 
     const scale = Math.min(availW / LOGICAL_WIDTH, availH / LOGICAL_HEIGHT);
     const cssW = Math.floor(LOGICAL_WIDTH * scale);
@@ -116,7 +135,12 @@ export default function App() {
 
     ctx.save();
     ctx.scale(dpr * scale, dpr * scale);
-    renderCafeCanvas(ctx, simRef.current, rulesRef.current);
+    renderCafeCanvas(ctx, simRef.current, rulesRef.current, {
+      nowMs: performance.now(),
+      floorPauseRemainingSec: floorPauseRemainingRef.current,
+      queuedPreviewCount: previewQueueRef.current.length,
+      recentSeatHighlight: recentSeatHighlightRef.current,
+    });
     ctx.restore();
   }, []);
 
@@ -154,12 +178,41 @@ export default function App() {
     simRef.current = createInitialSimulationState();
     previewQueueRef.current = [];
     activePreviewRef.current = null;
+    floorPauseRemainingRef.current = 0;
+    recentSeatHighlightRef.current = null;
     speedRef.current = 1;
     setSpeed(1);
+    setDismissedPreviewId(null);
+    setActiveDrawer('none');
     setShowResultModal(false);
     setHud(extractSnapshot(simRef.current, null, 0));
     drawFrame();
   }, [drawFrame]);
+
+  const handleDismissPreview = useCallback((customerId: number) => {
+    setDismissedPreviewId(customerId);
+    if (activePreviewRef.current?.event.customerId === customerId) {
+      recentSeatHighlightRef.current = {
+        seatId: activePreviewRef.current.event.targetSeatId,
+        isWholeEightTable: activePreviewRef.current.event.isWholeEightTable,
+        partySize: activePreviewRef.current.event.partySize,
+        targetSeatLabel: activePreviewRef.current.event.targetSeatLabel,
+      };
+      activePreviewRef.current = null;
+      floorPauseRemainingRef.current = FLOOR_PAUSE_SEC;
+      setHud(
+        extractSnapshot(
+          simRef.current,
+          null,
+          previewQueueRef.current.length,
+        ),
+      );
+    }
+  }, []);
+
+  const toggleDrawer = useCallback((tab: Exclude<DrawerTab, 'none'>) => {
+    setActiveDrawer((prev) => (prev === tab ? 'none' : tab));
+  }, []);
 
   // Main animation & simulation loop
   useEffect(() => {
@@ -187,27 +240,48 @@ export default function App() {
         if (state.pendingOrderPreviews.length > 0) {
           previewQueueRef.current.push(...state.pendingOrderPreviews);
           state.pendingOrderPreviews.length = 0;
-          // Keep preview backlog bounded during peak rush so previews stay fresh
           if (previewQueueRef.current.length > 4) {
             previewQueueRef.current.splice(0, previewQueueRef.current.length - 4);
           }
           previewChanged = true;
         }
 
-        // Advance active 5-second real-time order preview timer (never pauses simulation)
+        // Advance active order preview timer (never pauses simulation)
         if (activePreviewRef.current) {
           activePreviewRef.current.remainingSec -= rawDtSec;
           if (activePreviewRef.current.remainingSec <= 0) {
+            const ended = activePreviewRef.current.event;
+            recentSeatHighlightRef.current = {
+              seatId: ended.targetSeatId,
+              isWholeEightTable: ended.isWholeEightTable,
+              partySize: ended.partySize,
+              targetSeatLabel: ended.targetSeatLabel,
+            };
             activePreviewRef.current = null;
+            floorPauseRemainingRef.current = FLOOR_PAUSE_SEC;
+            previewChanged = true;
+          }
+        } else if (floorPauseRemainingRef.current > 0) {
+          // Guaranteed floor visibility between orders
+          floorPauseRemainingRef.current = Math.max(0, floorPauseRemainingRef.current - rawDtSec);
+          if (floorPauseRemainingRef.current <= 0) {
+            recentSeatHighlightRef.current = null;
             previewChanged = true;
           }
         }
-        if (!activePreviewRef.current && previewQueueRef.current.length > 0) {
+
+        // Open next queued order preview ONLY after the guaranteed floor pause finishes
+        if (
+          !activePreviewRef.current &&
+          floorPauseRemainingRef.current <= 0 &&
+          previewQueueRef.current.length > 0
+        ) {
           const nextEvent = previewQueueRef.current.shift()!;
           activePreviewRef.current = {
             event: nextEvent,
             remainingSec: ORDER_PREVIEW_DURATION_SEC,
           };
+          recentSeatHighlightRef.current = null;
           previewChanged = true;
         }
 
@@ -215,6 +289,7 @@ export default function App() {
         const logChanged =
           state.logs.length !== prevLogCount || state.logs[0]?.id !== prevTopLogId;
 
+        const syncInterval = activePreviewRef.current ? 0.04 : 0.1;
         if (!wasFinished && state.isDayFinished) {
           speedRef.current = 0;
           setSpeed(0);
@@ -226,7 +301,7 @@ export default function App() {
             ),
           );
           setShowResultModal(true);
-        } else if (previewChanged || logChanged || hudSyncAccum >= 0.1) {
+        } else if (previewChanged || logChanged || hudSyncAccum >= syncInterval) {
           hudSyncAccum = 0;
           setHud(
             extractSnapshot(
@@ -263,48 +338,84 @@ export default function App() {
     Math.max(0, ((hud.currentMinute - START_MINUTE) / TOTAL_OPEN_MINUTES) * 100),
   );
 
+  const isOrderFullscreenVisible =
+    hud.activePreview !== null &&
+    dismissedPreviewId !== hud.activePreview.event.customerId &&
+    activeDrawer === 'none' &&
+    !showResultModal;
+
+  const isOrderDismissedButActive =
+    hud.activePreview !== null &&
+    dismissedPreviewId === hud.activePreview.event.customerId &&
+    activeDrawer === 'none' &&
+    !showResultModal;
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#F6F7F9] text-slate-900">
-      {/* Top Header Bar */}
-      <header className="h-12 shrink-0 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-4">
-        <div className="flex items-baseline gap-2.5 min-w-0">
+    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#F6F7F9] text-slate-900">
+      {/* Compact Single-Row Header Bar (40px, tuned for Pixel 9a landscape & scaled on PC) */}
+      <header className="relative shrink-0 h-10 bg-white border-b border-slate-200 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 overflow-x-auto">
+        {/* Left: Short title & version */}
+        <div className="flex items-baseline gap-1.5 shrink-0">
           <h1 className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            カフェ経営＆座席案内シミュレーション
+            カフェ経営
           </h1>
-          <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
-            v0.0.1 · 自動進行
+          <span className="text-[11px] text-slate-400 font-mono-num whitespace-nowrap">
+            v0.0.1
           </span>
         </div>
 
-        {/* Time & Period Status */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="flex items-baseline gap-2">
-            <span className="text-lg font-bold font-mono-num text-slate-900">
-              {formatGameTime(hud.currentMinute)}
-            </span>
-            <span className="text-xs text-slate-400 font-mono-num">/ 20:00</span>
-            <span aria-hidden="true" className="text-slate-300">
-              ·
-            </span>
-            <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
-              {period.label}
-            </span>
-          </div>
-
-          <div className="flex flex-col w-28 gap-0.5">
-            <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-slate-900 rounded-full transition-[width] duration-150"
-                style={{ width: `${dayProgressPct}%` }}
-              />
-            </div>
-          </div>
+        {/* Center: Clock, period, and live revenue */}
+        <div className="flex items-baseline gap-1.5 shrink-0 text-xs">
+          <span className="text-sm font-bold font-mono-num text-slate-900 whitespace-nowrap">
+            {formatGameTime(hud.currentMinute)}
+          </span>
+          <span className="text-[11px] text-slate-400 font-mono-num whitespace-nowrap">
+            /20:00
+          </span>
+          <span aria-hidden="true" className="text-slate-300">
+            ·
+          </span>
+          <span className="font-semibold text-slate-700 whitespace-nowrap">
+            {period.label}
+          </span>
+          <span aria-hidden="true" className="text-slate-300">
+            ·
+          </span>
+          <span className="font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+            売上 {formatYen(hud.stats.revenue)}
+          </span>
         </div>
 
-        {/* Simulation Playback Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right: Drawers, playback controls & reset */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => toggleDrawer('settings')}
+            className={`px-2 py-1 text-xs font-semibold rounded-md border inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+              activeDrawer === 'settings'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            設定
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleDrawer('log')}
+            className={`px-2 py-1 text-xs font-semibold rounded-md border inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+              activeDrawer === 'log'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+            ログ
+          </button>
+
           <div
-            className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg"
+            className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md"
             role="group"
             aria-label="再生速度"
           >
@@ -312,40 +423,40 @@ export default function App() {
               type="button"
               onClick={() => handleSpeedChange(0)}
               disabled={hud.isDayFinished}
-              className={`px-2 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+              aria-label="一時停止"
+              className={`px-1.5 py-0.5 text-xs font-semibold rounded inline-flex items-center transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                 speed === 0
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Pause className="w-3.5 h-3.5" />
-              一時停止
             </button>
             <button
               type="button"
               onClick={() => handleSpeedChange(1)}
               disabled={hud.isDayFinished}
-              className={`px-2 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+              className={`px-1.5 py-0.5 text-[11px] font-semibold rounded inline-flex items-center gap-0.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                 speed === 1
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Play className="w-3.5 h-3.5" />
-              1倍速
+              <Play className="w-3 h-3" />
+              1x
             </button>
             <button
               type="button"
               onClick={() => handleSpeedChange(2)}
               disabled={hud.isDayFinished}
-              className={`px-2 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+              className={`px-1.5 py-0.5 text-[11px] font-semibold rounded inline-flex items-center gap-0.5 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                 speed === 2
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <FastForward className="w-3.5 h-3.5" />
-              2倍速
+              <FastForward className="w-3 h-3" />
+              2x
             </button>
           </div>
 
@@ -353,55 +464,114 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowResultModal(true)}
-              className="px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer"
+              className="px-2 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer"
             >
-              リザルト
+              結果
             </button>
           )}
 
           <button
             type="button"
             onClick={handleReset}
-            className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            aria-label="リセット"
+            className="px-2 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            リセット
+            <span className="hidden sm:inline">リセット</span>
           </button>
+        </div>
+
+        {/* Hairline day progress bar along bottom edge of header */}
+        <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-[2px] bg-slate-100">
+          <div
+            className="h-full bg-slate-900 transition-[width] duration-150"
+            style={{ width: `${dayProgressPct}%` }}
+          />
         </div>
       </header>
 
-      {/* Main Workspace */}
-      <div className="flex-1 min-h-0 flex">
-        {/* Left + Center: Existing Canvas Stage & Bottom Operation Log */}
-        <div className="flex-1 min-w-0 flex flex-col min-h-0">
-          <div
-            ref={canvasWrapRef}
-            className="flex-1 min-h-0 flex items-center justify-center p-2.5 overflow-hidden"
-          >
-            <canvas
-              ref={canvasRef}
-              className="rounded-xl border border-slate-200 bg-white shadow-xs"
-            />
-          </div>
-
-          <OperationLog logs={hud.logs} />
+      {/* Main Stage: Full-Area Floor Canvas OR Full-Screen 5s Order View */}
+      <main className="flex-1 min-h-0 relative overflow-hidden">
+        {/* Floor & Waiting Queue Canvas (always mounted & maximizing viewport) */}
+        <div
+          ref={canvasWrapRef}
+          className="h-full w-full flex items-center justify-center p-1.5 pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+        >
+          <canvas
+            ref={canvasRef}
+            className="rounded-lg border border-slate-200 bg-white shadow-xs"
+          />
         </div>
 
-        {/* Right: 5s Read-only Order Preview + Stats & Seating Rules */}
-        <aside className="w-[388px] shrink-0 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-y-auto">
-          <OrderPreviewPanel
-            activePreview={hud.activePreview}
-            queuedPreviewCount={hud.queuedPreviewCount}
-          />
-          <ControlPanel
-            stats={hud.stats}
-            currentSeatedPeople={hud.currentSeatedPeople}
-            waitingCount={hud.waitingCount}
-            rules={rules}
-            onUpdateRules={handleUpdateRules}
-          />
-        </aside>
-      </div>
+        {/* Floating reopen trigger if user dismissed the active 5s order view */}
+        {isOrderDismissedButActive && hud.activePreview && (
+          <button
+            type="button"
+            onClick={() => setDismissedPreviewId(null)}
+            className="absolute right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 px-3 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg shadow-md hover:bg-blue-700 active:scale-[0.98] transition-all inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            注文を表示
+            <span className="font-mono-num text-[11px] opacity-90">
+              ({hud.activePreview.remainingSec.toFixed(1)}s)
+            </span>
+          </button>
+        )}
+
+        {/* Full-Screen Order & Choices Preview */}
+        {isOrderFullscreenVisible && hud.activePreview && (
+          <div className="absolute inset-0 z-20">
+            <OrderPreviewPanel
+              activePreview={hud.activePreview}
+              queuedPreviewCount={hud.queuedPreviewCount}
+              onDismiss={() =>
+                handleDismissPreview(hud.activePreview!.event.customerId)
+              }
+            />
+          </div>
+        )}
+
+        {/* Slide-Over Drawer for Settings/Stats & Operation Log */}
+        {activeDrawer !== 'none' && (
+          <div className="absolute inset-0 z-30 flex justify-end">
+            <button
+              type="button"
+              aria-label="パネルを閉じる"
+              onClick={() => setActiveDrawer('none')}
+              className="flex-1 bg-slate-900/30 cursor-pointer"
+            />
+            <aside className="w-[380px] max-w-[90vw] h-full bg-white border-l border-slate-200 shadow-xl flex flex-col min-h-0 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+              <div className="h-10 shrink-0 px-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h2 className="text-xs font-bold text-slate-900">
+                  {activeDrawer === 'settings' ? '統計・座席案内ルール設定' : '営業ログ'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveDrawer('none')}
+                  aria-label="閉じる"
+                  className="p-1 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-200/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                {activeDrawer === 'settings' ? (
+                  <ControlPanel
+                    stats={hud.stats}
+                    currentSeatedPeople={hud.currentSeatedPeople}
+                    waitingCount={hud.waitingCount}
+                    rules={rules}
+                    onUpdateRules={handleUpdateRules}
+                  />
+                ) : (
+                  <OperationLog logs={hud.logs} />
+                )}
+              </div>
+            </aside>
+          </div>
+        )}
+      </main>
 
       {/* End-of-Day Result Modal */}
       {showResultModal && hud.isDayFinished && (

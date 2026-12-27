@@ -28,8 +28,8 @@ export function ResultModal({ state, rules, onReset, onClose }: ResultModalProps
       aria-modal="true"
       aria-labelledby="result-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div>
             <h2 id="result-modal-title" className="text-lg font-bold text-slate-900">
               本日の営業リザルト
@@ -48,7 +48,7 @@ export function ResultModal({ state, rules, onReset, onClose }: ResultModalProps
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {/* Primary KPIs */}
           <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden">
             <div className="p-4 border-r border-slate-200">

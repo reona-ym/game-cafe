@@ -37,8 +37,8 @@ export function OperationLog({ logs }: OperationLogProps) {
   });
 
   return (
-    <section className="h-36 shrink-0 border-t border-slate-200 bg-white flex flex-col">
-      <div className="px-4 py-1.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+    <section className="h-full bg-white flex flex-col min-h-0">
+      <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
         <div className="flex items-center gap-2">
           <h2 className="text-xs font-bold text-slate-900">営業ログ</h2>
           <span className="text-[11px] text-slate-500 font-mono-num">

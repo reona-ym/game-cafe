@@ -67,7 +67,9 @@ export interface WaitingCustomer {
 export interface OrderPreviewEvent {
   customerId: number;
   partySize: number;
+  targetSeatId: string;
   targetSeatLabel: string;
+  isWholeEightTable: boolean;
   orders: MemberOrder[];
   createdAtMinute: number;
 }

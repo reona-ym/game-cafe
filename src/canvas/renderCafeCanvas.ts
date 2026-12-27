@@ -4,6 +4,18 @@ import { formatYen, partyLabel } from '../engine/simulationEngine';
 export const LOGICAL_WIDTH = 1000;
 export const LOGICAL_HEIGHT = 620;
 
+export interface FloorVisualState {
+  nowMs: number;
+  floorPauseRemainingSec: number;
+  queuedPreviewCount: number;
+  recentSeatHighlight: {
+    seatId: string;
+    isWholeEightTable: boolean;
+    partySize: number;
+    targetSeatLabel: string;
+  } | null;
+}
+
 const COLORS = {
   bgFloor: '#F6F7F9',
   bgQueue: '#ECEFF4',
@@ -492,7 +504,13 @@ function drawEightSeatTable(
   );
 }
 
-function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState): void {
+function drawWaitingQueue(
+  ctx: CanvasRenderingContext2D,
+  state: SimulationState,
+  nowMs: number,
+): Map<number, { x: number; y: number }> {
+  const cardRightAnchors = new Map<number, { x: number; y: number }>();
+
   // Left background
   ctx.fillStyle = COLORS.bgQueue;
   ctx.fillRect(0, 0, 268, LOGICAL_HEIGHT);
@@ -546,7 +564,7 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
     ctx.fillStyle = COLORS.textMuted;
     ctx.font = '500 13px "Noto Sans JP", sans-serif';
     ctx.fillText('現在、お待ちのお客さまはいません', 134, 290);
-    return;
+    return cardRightAnchors;
   }
 
   const maxVisible = 8;
@@ -554,6 +572,7 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
   const startY = 108;
   const cardH = 52;
   const gap = 6;
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.008);
 
   visible.forEach((cust, index) => {
     const y = startY + index * (cardH + gap);
@@ -561,10 +580,31 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
     const isUrgent = ratio < 0.25;
     const isAssigned = cust.assignedStaffId !== null;
 
+    if (isAssigned) {
+      cardRightAnchors.set(cust.id, { x: 254, y: y + cardH / 2 });
+
+      // Animated soft outer selection halo
+      roundRectPath(ctx, 12, y - 3, 244, cardH + 6, 10);
+      ctx.fillStyle = `rgba(37, 99, 235, ${0.09 + pulse * 0.09})`;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(37, 99, 235, ${0.55 + pulse * 0.45})`;
+      ctx.stroke();
+
+      // Left pointer triangle marking selected customer
+      ctx.beginPath();
+      ctx.moveTo(4, y + cardH / 2 - 6);
+      ctx.lineTo(12, y + cardH / 2);
+      ctx.lineTo(4, y + cardH / 2 + 6);
+      ctx.closePath();
+      ctx.fillStyle = '#2563EB';
+      ctx.fill();
+    }
+
     roundRectPath(ctx, 16, y, 236, cardH, 8);
-    ctx.fillStyle = isUrgent ? COLORS.urgentFill : '#FFFFFF';
+    ctx.fillStyle = isAssigned ? '#EFF6FF' : isUrgent ? COLORS.urgentFill : '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = isUrgent || isAssigned ? 1.8 : 1;
+    ctx.lineWidth = isUrgent || isAssigned ? 2.2 : 1;
     ctx.strokeStyle = isAssigned ? '#2563EB' : isUrgent ? COLORS.urgentStroke : '#CBD5E1';
     ctx.stroke();
 
@@ -577,7 +617,7 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
       const cy = dotsToDraw <= 2 ? y + 23 : y + 17 + row * 12;
       ctx.beginPath();
       ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
-      ctx.fillStyle = isAssigned ? '#2563EB' : isUrgent ? '#DC2626' : '#334155';
+      ctx.fillStyle = isAssigned ? '#1D4ED8' : isUrgent ? '#DC2626' : '#334155';
       ctx.fill();
     }
 
@@ -592,16 +632,21 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
     ctx.fillText(`見込 ${formatYen(cust.partySize * cust.unitPrice)}`, 104, y + 22);
 
     // Status tag right
-    ctx.textAlign = 'right';
     if (isAssigned) {
+      roundRectPath(ctx, 198, y + 9, 46, 18, 4);
       ctx.fillStyle = '#1D4ED8';
-      ctx.font = '700 11px "Noto Sans JP", sans-serif';
-      ctx.fillText('案内中', 242, y + 22);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 10px "Noto Sans JP", sans-serif';
+      ctx.fillText('選択中', 221, y + 21);
     } else if (isUrgent) {
+      ctx.textAlign = 'right';
       ctx.fillStyle = COLORS.urgentText;
       ctx.font = '700 11px "Noto Sans JP", sans-serif';
       ctx.fillText(`限界 ${Math.ceil(ratio * 100)}%`, 242, y + 22);
     } else {
+      ctx.textAlign = 'right';
       ctx.fillStyle = COLORS.textMuted;
       ctx.font = '600 11px "JetBrains Mono", monospace';
       ctx.fillText(`我慢 ${Math.ceil(ratio * 100)}%`, 242, y + 22);
@@ -618,6 +663,8 @@ function drawWaitingQueue(ctx: CanvasRenderingContext2D, state: SimulationState)
     ctx.font = '600 12px "Noto Sans JP", sans-serif';
     ctx.fillText(`ほか +${state.waitingQueue.length - maxVisible}組 待機中`, 134, 570);
   }
+
+  return cardRightAnchors;
 }
 
 function drawStaffMember(ctx: CanvasRenderingContext2D, staff: StaffMember): void {
@@ -666,11 +713,160 @@ function drawStaffMember(ctx: CanvasRenderingContext2D, staff: StaffMember): voi
   ctx.fillText(`${staff.name}·${actionLabel}`, x, y + 29);
 }
 
+function getSeatRect(
+  seat: Seat,
+  isWholeEightTable: boolean,
+): { x: number; y: number; w: number; h: number } {
+  if (seat.kind === 'counter') {
+    return { x: seat.position.x - 39, y: seat.position.y - 31, w: 78, h: 62 };
+  }
+  if (seat.kind === 'table4') {
+    return { x: seat.position.x - 76, y: seat.position.y - 39, w: 152, h: 78 };
+  }
+  if (isWholeEightTable) {
+    return { x: 815 - 76, y: 418 - 138, w: 152, h: 276 };
+  }
+  return { x: seat.position.x - 76, y: seat.position.y - 69, w: 152, h: 138 };
+}
+
+function drawSeatSelectionOverlay(
+  ctx: CanvasRenderingContext2D,
+  seat: Seat,
+  isWholeEightTable: boolean,
+  badgeText: string,
+  nowMs: number,
+  colorHex: string,
+  fillRgba: string,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.008);
+  const r = getSeatRect(seat, isWholeEightTable);
+  const pad = 7 + pulse * 3;
+  const x = r.x - pad;
+  const y = r.y - pad;
+  const w = r.w + pad * 2;
+  const h = r.h + pad * 2;
+
+  // Soft target glow
+  roundRectPath(ctx, x, y, w, h, 12);
+  ctx.fillStyle = fillRgba;
+  ctx.fill();
+
+  // Animated dashed selection frame
+  ctx.save();
+  ctx.setLineDash([7, 5]);
+  ctx.lineDashOffset = -(nowMs * 0.03) % 24;
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = colorHex;
+  roundRectPath(ctx, x, y, w, h, 12);
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp corner target brackets
+  const bLen = 14;
+  ctx.strokeStyle = colorHex;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  const corners = [
+    // top-left
+    [
+      [x, y + bLen],
+      [x, y],
+      [x + bLen, y],
+    ],
+    // top-right
+    [
+      [x + w - bLen, y],
+      [x + w, y],
+      [x + w, y + bLen],
+    ],
+    // bottom-left
+    [
+      [x, y + h - bLen],
+      [x, y + h],
+      [x + bLen, y + h],
+    ],
+    // bottom-right
+    [
+      [x + w - bLen, y + h],
+      [x + w, y + h],
+      [x + w, y + h - bLen],
+    ],
+  ];
+  corners.forEach(([p1, p2, p3]) => {
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p3[0], p3[1]);
+    ctx.stroke();
+  });
+  ctx.lineCap = 'butt';
+
+  // Badge label directly above the selected seat
+  ctx.font = '700 11px "Noto Sans JP", sans-serif';
+  const textW = ctx.measureText(badgeText).width;
+  const bw = textW + 16;
+  const bh = 21;
+  const bx = Math.max(276, Math.min(LOGICAL_WIDTH - bw - 8, r.x + r.w / 2 - bw / 2));
+  const by = r.y - 31;
+
+  roundRectPath(ctx, bx, by, bw, bh, 5);
+  ctx.fillStyle = colorHex;
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(badgeText, bx + bw / 2, by + 14);
+}
+
+function drawGuideArrow(
+  ctx: CanvasRenderingContext2D,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  nowMs: number,
+  colorHex: string,
+): void {
+  const midX = (from.x + to.x) * 0.5;
+  const ctrlY = Math.min(from.y, to.y) - 24;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.quadraticCurveTo(midX, ctrlY, to.x, to.y);
+  ctx.setLineDash([8, 6]);
+  ctx.lineDashOffset = -(nowMs * 0.04) % 28;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = colorHex;
+  ctx.stroke();
+  ctx.restore();
+
+  // Compute arrowhead angle from curve tangent near end
+  const dx = to.x - midX;
+  const dy = to.y - ctrlY;
+  const angle = Math.atan2(dy, dx);
+  const headLen = 10;
+
+  ctx.beginPath();
+  ctx.moveTo(to.x, to.y);
+  ctx.lineTo(
+    to.x - headLen * Math.cos(angle - Math.PI / 6),
+    to.y - headLen * Math.sin(angle - Math.PI / 6),
+  );
+  ctx.lineTo(
+    to.x - headLen * Math.cos(angle + Math.PI / 6),
+    to.y - headLen * Math.sin(angle + Math.PI / 6),
+  );
+  ctx.closePath();
+  ctx.fillStyle = colorHex;
+  ctx.fill();
+}
+
 export function renderCafeCanvas(
   ctx: CanvasRenderingContext2D,
   state: SimulationState,
   rules: SeatingRules,
+  visual?: FloorVisualState,
 ): void {
+  const nowMs = visual?.nowMs ?? 0;
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
   // 1. Floor background
@@ -693,8 +889,8 @@ export function renderCafeCanvas(
     ctx.stroke();
   }
 
-  // 2. Left Queue Zone
-  drawWaitingQueue(ctx, state);
+  // 2. Left Queue Zone (returns coordinates of selected customer cards)
+  const queueAnchors = drawWaitingQueue(ctx, state, nowMs);
 
   // 3. Floor Header & Color Legend
   ctx.textAlign = 'left';
@@ -773,12 +969,132 @@ export function renderCafeCanvas(
     drawEightSeatTable(ctx, t8L, t8R, rules.allowEightSeatSharing);
   }
 
+  // 5.5 Visual highlights for selected waiting customer -> selected open seat
+  let statusBannerText: string | null = null;
+  let hasActiveSeatingSelection = false;
+
+  for (const staff of state.staff) {
+    if (
+      (staff.state === 'MOVING_TO_QUEUE' || staff.state === 'GUIDING_TO_SEAT') &&
+      staff.targetSeatId &&
+      staff.targetCustomer
+    ) {
+      const seat = state.seats.find((s) => s.id === staff.targetSeatId);
+      if (!seat) continue;
+
+      hasActiveSeatingSelection = true;
+      const partner = seat.partnerSeatId
+        ? state.seats.find((s) => s.id === seat.partnerSeatId)
+        : undefined;
+      const isWholeEight =
+        seat.kind === 'table8_half' &&
+        (staff.targetCustomer.partySize >= 5 || !rules.allowEightSeatSharing) &&
+        partner?.reservedByStaffId === staff.id;
+
+      const labelText =
+        staff.state === 'MOVING_TO_QUEUE'
+          ? `空席を選択：${partyLabel(staff.targetCustomer.partySize)}用`
+          : `案内先：${partyLabel(staff.targetCustomer.partySize)}`;
+
+      drawSeatSelectionOverlay(
+        ctx,
+        seat,
+        isWholeEight,
+        labelText,
+        nowMs,
+        '#2563EB',
+        'rgba(37, 99, 235, 0.08)',
+      );
+
+      const fromAnchor =
+        staff.state === 'MOVING_TO_QUEUE'
+          ? queueAnchors.get(staff.targetCustomer.id) ?? { x: 254, y: 134 }
+          : staff.position;
+
+      drawGuideArrow(ctx, fromAnchor, seat.approachPoint, nowMs, '#2563EB');
+
+      const seatDisplay = isWholeEight ? '8人席' : seat.label;
+      statusBannerText =
+        staff.state === 'MOVING_TO_QUEUE'
+          ? `待機客（${partyLabel(staff.targetCustomer.partySize)}）を選択 → 空席（${seatDisplay}）を選択中`
+          : `${partyLabel(staff.targetCustomer.partySize)}を空席（${seatDisplay}）へ案内中`;
+    } else if (staff.state === 'MOVING_TO_CLEAR' && staff.targetSeatId) {
+      const seat = state.seats.find((s) => s.id === staff.targetSeatId);
+      if (seat && seat.status === 'NEEDS_CLEARING') {
+        drawSeatSelectionOverlay(
+          ctx,
+          seat,
+          false,
+          '片付けへ移動',
+          nowMs,
+          '#D97706',
+          'rgba(245, 158, 11, 0.08)',
+        );
+      }
+    }
+  }
+
+  // If no live seating arrow, briefly show the seat chosen during the recent order beat
+  if (!hasActiveSeatingSelection && visual?.recentSeatHighlight) {
+    const rec = visual.recentSeatHighlight;
+    const seat = state.seats.find((s) => s.id === rec.seatId);
+    if (seat) {
+      drawSeatSelectionOverlay(
+        ctx,
+        seat,
+        rec.isWholeEightTable,
+        `着席：${partyLabel(rec.partySize)}`,
+        nowMs,
+        '#059669',
+        'rgba(16, 185, 129, 0.08)',
+      );
+      if (!statusBannerText) {
+        statusBannerText = `${partyLabel(rec.partySize)} → ${rec.targetSeatLabel} へ着席完了`;
+      }
+    }
+  }
+
   // 6. Staff icons
   for (const staff of state.staff) {
     const isVisible =
       staff.id === 'staff_1' || rules.staffCount === 2 || staff.state !== 'IDLE';
     if (isVisible) {
       drawStaffMember(ctx, staff);
+    }
+  }
+
+  // 7. Compact bottom-of-floor status bar during selection or guaranteed floor pause
+  const pauseSec = visual?.floorPauseRemainingSec ?? 0;
+  const queuedCount = visual?.queuedPreviewCount ?? 0;
+  let rightNote = '';
+  if (pauseSec > 0.05 && queuedCount > 0) {
+    rightNote = `次の注文まで ${pauseSec.toFixed(1)}s（待ち${queuedCount}組）`;
+  } else if (pauseSec > 0.05) {
+    rightNote = `フロア確認中（${pauseSec.toFixed(1)}s）`;
+  }
+
+  if (statusBannerText || rightNote) {
+    const bx = 286;
+    const by = 576;
+    const bw = 694;
+    const bh = 32;
+    roundRectPath(ctx, bx, by, bw, bh, 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '700 12px "Noto Sans JP", sans-serif';
+    ctx.fillText(statusBannerText ?? '空席・待ち行列を確認中', bx + 14, by + 20);
+
+    if (rightNote) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#1D4ED8';
+      ctx.font = '700 11px "JetBrains Mono", "Noto Sans JP", monospace';
+      ctx.fillText(rightNote, bx + bw - 14, by + 20);
     }
   }
 }
