@@ -1,153 +1,167 @@
-import { RotateCcw, X } from 'lucide-react';
-import { RuleFrequency, SeatingRules, SimulationState } from '../types/simulation';
-import { computeOccupancyBreakdown, formatYen } from '../engine/simulationEngine';
+import { RotateCcw, Trophy } from 'lucide-react';
+import { BestScoreRecord, GameState } from '../types/simulation';
+import {
+  PENALTY_YEN_PER_POINT,
+  computeFinalScore,
+  computeOccupancyPercent,
+  computeRank,
+  formatYen,
+} from '../engine/simulationEngine';
 
 interface ResultModalProps {
-  state: SimulationState;
-  rules: SeatingRules;
-  onReset: () => void;
-  onClose: () => void;
+  state: GameState;
+  best: BestScoreRecord;
+  isNewBest: boolean;
+  onRetry: () => void;
 }
 
-const FREQ_LABEL: Record<RuleFrequency, string> = {
-  always: '常に許可',
-  queue3plus: '3組以上で許可',
-  never: '禁止',
+const RANK_STYLE: Record<'S' | 'A' | 'B' | 'C', string> = {
+  S: 'bg-amber-500 text-white border-amber-600',
+  A: 'bg-blue-600 text-white border-blue-700',
+  B: 'bg-emerald-600 text-white border-emerald-700',
+  C: 'bg-slate-700 text-white border-slate-800',
 };
 
-export function ResultModal({ state, rules, onReset, onClose }: ResultModalProps) {
-  const occupancy = computeOccupancyBreakdown(state);
-  const potentialRevenue = state.stats.revenue + state.stats.lostRevenue;
-  const captureRate =
-    potentialRevenue > 0 ? Math.round((state.stats.revenue / potentialRevenue) * 100) : 100;
+export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProps) {
+  const finalScore = computeFinalScore(state);
+  const occupancy = computeOccupancyPercent(state);
+  const rank = computeRank(finalScore);
+  const { stats } = state;
+
+  const penaltyRows: Array<{ label: string; pts: number }> = [
+    { label: '順番飛ばし', pts: stats.mistakes.queue_skip },
+    { label: '区分違い', pts: stats.mistakes.wrong_service_type },
+    { label: '定員不足', pts: stats.mistakes.capacity_short },
+    { label: 'バッティング', pts: stats.mistakes.occupied_seat },
+    { label: '誤断り', pts: stats.mistakes.false_full_refusal },
+    { label: '注文誤差', pts: stats.mistakes.wrong_order },
+  ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="result-modal-title"
-    >
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-          <div>
-            <h2 id="result-modal-title" className="text-lg font-bold text-slate-900">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h2 className="text-base font-bold text-slate-900 whitespace-nowrap">
               本日の営業リザルト
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              営業時間 10:00 〜 20:00 · 来店合計 {state.stats.servedParties + state.stats.lostParties}組
-            </p>
+            <span className="text-xs font-mono-num text-slate-500 whitespace-nowrap">
+              10:00〜20:00
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {isNewBest && (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 whitespace-nowrap">
+              <Trophy className="w-3.5 h-3.5" />
+              ベスト更新
+            </span>
+          )}
         </div>
 
-        <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
-          {/* Primary KPIs */}
-          <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden">
-            <div className="p-4 border-r border-slate-200">
-              <div className="text-xs text-slate-500 mb-1">総売上</div>
-              <div className="text-2xl font-bold text-slate-900 font-mono-num">
-                {formatYen(state.stats.revenue)}
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+          {/* Primary Score Row */}
+          <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-slate-500">最終スコア（売上 − ペナルティ）</div>
+              <div className="text-3xl font-bold font-mono-num tracking-tight text-slate-900">
+                {formatYen(finalScore)}
               </div>
-              <div className="text-xs text-slate-500 mt-1 font-mono-num">
-                案内 {state.stats.servedParties}組 ({state.stats.servedPeople}名)
-              </div>
-            </div>
-
-            <div className="p-4 border-r border-slate-200">
-              <div className="text-xs text-slate-500 mb-1">機会損失額</div>
-              <div
-                className={`text-2xl font-bold font-mono-num ${
-                  state.stats.lostRevenue > 0 ? 'text-red-600' : 'text-slate-900'
-                }`}
-              >
-                {state.stats.lostRevenue > 0 ? `-${formatYen(state.stats.lostRevenue)}` : '0円'}
-              </div>
-              <div className="text-xs text-slate-500 mt-1 font-mono-num">
-                帰宅 {state.stats.lostParties}組 ({state.stats.lostPeople}名) · 獲得率 {captureRate}%
+              <div className="text-xs font-mono-num text-slate-600 mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                <span>売上 {formatYen(stats.revenue)}</span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className={stats.penaltyPoints > 0 ? 'text-red-600 font-semibold' : ''}>
+                  減点 {stats.penaltyPoints}pt（{formatYen(-stats.penaltiesYen)}）
+                </span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span>自己ベスト {formatYen(best.finalScore)}</span>
               </div>
             </div>
 
-            <div className="p-4">
-              <div className="text-xs text-slate-500 mb-1">座席稼働率</div>
-              <div className="text-2xl font-bold text-blue-700 font-mono-num">
-                {occupancy.overallPercent.toFixed(1)}%
-              </div>
-              <div className="text-xs text-slate-500 mt-1 font-mono-num">
-                延べ着席人数 ÷ 19席×10h
-              </div>
+            <div
+              className={`shrink-0 w-14 h-14 rounded-xl border-2 flex flex-col items-center justify-center ${RANK_STYLE[rank]}`}
+            >
+              <span className="text-[9px] font-semibold leading-none opacity-85">評価</span>
+              <span className="text-2xl font-bold leading-tight font-mono-num">{rank}</span>
             </div>
           </div>
 
-          {/* Occupancy Breakdown by Seat Type */}
-          <div>
-            <h3 className="text-xs font-bold text-slate-800 mb-2.5">
-              席種別の稼働率（実着席人数ベース）
-            </h3>
-            <div className="space-y-2.5">
-              {[
-                { label: 'カウンター席（1人用×3）', pct: occupancy.counterPercent },
-                { label: '4人掛けテーブル（×2卓）', pct: occupancy.table4Percent },
-                { label: '8人掛けテーブル（×1卓）', pct: occupancy.table8Percent },
-              ].map((row) => (
-                <div key={row.label}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-slate-700 font-medium">{row.label}</span>
-                    <span className="font-mono-num font-semibold text-slate-900">
-                      {row.pct.toFixed(1)}%
+          {/* 2-Column Breakdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {/* Service & Occupancy Breakdown */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-baseline justify-between border-b border-slate-200 pb-1.5">
+                <span className="font-bold text-slate-900">稼働率・接客実績</span>
+                <span className="text-base font-bold font-mono-num text-slate-900">
+                  {occupancy.toFixed(1)}%
+                </span>
+              </div>
+              <div className="space-y-1 text-slate-700 font-mono-num">
+                <div className="flex justify-between">
+                  <span className="font-sans">店内案内</span>
+                  <span className="font-semibold">
+                    {stats.dineInServedParties}組（{stats.dineInServedPeople}人）
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-sans">持ち帰り</span>
+                  <span className="font-semibold">
+                    {stats.takeoutServedParties}組（{stats.takeoutServedPeople}人）
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-sans">満席お断り（適正）</span>
+                  <span className="font-semibold">{stats.justifiedRefusals}組</span>
+                </div>
+                <div className="flex justify-between text-slate-500">
+                  <span className="font-sans">待ち離脱（機会損失）</span>
+                  <span>
+                    {stats.lostParties}組 / {formatYen(stats.lostRevenue)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 6-Category Penalty Breakdown */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-baseline justify-between border-b border-slate-200 pb-1.5">
+                <span className="font-bold text-slate-900">ペナルティ内訳</span>
+                <span className="text-[11px] font-mono-num text-slate-500">
+                  1pt = {formatYen(-PENALTY_YEN_PER_POINT)}
+                </span>
+              </div>
+              <div className="space-y-1 font-mono-num">
+                {penaltyRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className={`flex justify-between ${
+                      row.pts > 0 ? 'text-red-700 font-semibold' : 'text-slate-500'
+                    }`}
+                  >
+                    <span className="font-sans">{row.label}</span>
+                    <span>
+                      {row.pts}pt（{formatYen(-row.pts * PENALTY_YEN_PER_POINT)}）
                     </span>
                   </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-blue-600 rounded-full"
-                      style={{ width: `${Math.min(100, row.pct)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Rule summary */}
-          <div className="pt-4 border-t border-slate-200 text-xs text-slate-600 space-y-1">
-            <div className="font-semibold text-slate-800 mb-1">終了時の案内ルール設定</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-              <div>1人客→4人席：{FREQ_LABEL[rules.soloToFourSeat]}</div>
-              <div>2〜3人組→8人席：{FREQ_LABEL[rules.smallGroupToEightSeat]}</div>
-              <div>
-                我慢限界例外：{rules.exceptionOnLowPatience ? 'ON' : 'OFF'}（
-                {state.stats.exceptionSeatingCount}回発動）
-              </div>
-              <div>
-                8人席相席：{rules.allowEightSeatSharing ? '許可' : '禁止'}（
-                {state.stats.sharedSeatingCount}回成立）
+                ))}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+        {/* Footer */}
+        <div className="shrink-0 px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            閉じてログを見る
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            onClick={onRetry}
+            className="px-5 py-2 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 active:scale-[0.98] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            もう一度プレイ（リセット）
+            もう1日チャレンジ
           </button>
         </div>
       </div>

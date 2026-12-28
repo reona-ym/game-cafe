@@ -1,12 +1,15 @@
-import { generateGroupOrder, getShortGroupOrderSummary } from '../data/menu';
 import {
-  LogCategory,
-  OperationLogEntry,
-  Point,
+  ServiceType,
+  calculateOrderTotal,
+  computeOrderMismatchPoints,
+  createEmptyGroupedOrder,
+  generateGroupOrder,
+} from '../data/menu';
+import {
+  BestScoreRecord,
+  GameState,
+  MistakeType,
   Seat,
-  SeatingRules,
-  SimulationState,
-  StaffMember,
   TimePeriodInfo,
   WaitingCustomer,
 } from '../types/simulation';
@@ -14,20 +17,37 @@ import {
 export const START_MINUTE = 10 * 60; // 10:00
 export const END_MINUTE = 20 * 60; // 20:00
 export const TOTAL_OPEN_MINUTES = END_MINUTE - START_MINUTE; // 600 min
-export const GAME_MINUTES_PER_REAL_SEC = 3.0; // 1x = 3 game min/sec -> ~200s per full day
-export const TOTAL_SEAT_CAPACITY = 19; // 3 counter + 2*4 table + 8 table
-export const CLEAR_DURATION_GAME_MINUTES = 7.5; // 2.5 real seconds at 1x speed
-export const STAFF_MOVE_SPEED_PER_GAME_MIN = 155; // Logical canvas units per game minute
+export const DAY_DURATION_REAL_SEC = 180; // Exact 3 minutes real time
+export const GAME_MINUTES_PER_REAL_SEC = TOTAL_OPEN_MINUTES / DAY_DURATION_REAL_SEC;
+export const TOTAL_SEAT_CAPACITY = 18; // 6 solo + 3 * 4-seat tables
 
-export const DEFAULT_RULES: SeatingRules = {
-  soloToFourSeat: 'queue3plus',
-  smallGroupToEightSeat: 'queue3plus',
-  exceptionOnLowPatience: true,
-  allowEightSeatSharing: true,
-  staffCount: 2,
-};
+// App version & minimum compatible version for saved best score records
+export const APP_VERSION = '0.1.1';
+export const MIN_COMPATIBLE_RECORD_VERSION = '0.1.1';
 
-const QUEUE_RECEPTION_POINT: Point = { x: 235, y: 128 };
+// Fixed Yen deduction per 1 penalty point (applied at Result screen)
+export const PENALTY_YEN_PER_POINT = 500;
+
+const BEST_SCORE_STORAGE_KEY = 'game-cafe-best-score';
+const LEGACY_STORAGE_KEYS = ['game-cafe-v02-best-score'];
+
+function isVersionAtLeast(version: string | undefined, minVersion: string): boolean {
+  if (!version || typeof version !== 'string') return false;
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('.')
+      .map((part) => Number.parseInt(part, 10) || 0);
+  const a = parse(version);
+  const b = parse(minVersion);
+  const len = Math.max(a.length, b.length, 3);
+  for (let i = 0; i < len; i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av !== bv) return av > bv;
+  }
+  return true;
+}
 
 export function formatGameTime(minuteFloat: number): string {
   const clamped = Math.max(START_MINUTE, Math.min(END_MINUTE, Math.floor(minuteFloat)));
@@ -37,227 +57,35 @@ export function formatGameTime(minuteFloat: number): string {
 }
 
 export function formatYen(amount: number): string {
-  return `${Math.round(amount).toLocaleString('ja-JP')}円`;
+  const abs = Math.round(Math.abs(amount)).toLocaleString('ja-JP');
+  return amount < 0 ? `-¥${abs}` : `¥${abs}`;
+}
+
+export function partyLabel(size: number): string {
+  return size === 1 ? '1人客' : `${size}人組`;
 }
 
 export function getTimePeriod(minute: number): TimePeriodInfo {
-  if (minute >= END_MINUTE) {
-    return {
-      id: 'closed',
-      label: '営業終了',
-      description: '本日の営業を終了しました',
-    };
-  }
-  if (minute < 11 * 60 + 30) {
-    return {
-      id: 'morning',
-      label: 'モーニング',
-      description: '1人〜2人客中心の穏やかな時間帯',
-    };
-  }
-  if (minute < 13 * 60 + 30) {
-    return {
-      id: 'lunch',
-      label: 'ランチピーク',
-      description: '来店頻度高・1人客（滞在短め・我慢短め）が集中',
-    };
-  }
-  if (minute < 14 * 60) {
-    return {
-      id: 'transition',
-      label: 'アイドル移行',
-      description: 'ランチとカフェタイムの間の落ち着いた時間帯',
-    };
-  }
-  if (minute < 17 * 60) {
-    return {
-      id: 'cafe',
-      label: 'カフェタイム',
-      description: '2〜4人組・6〜8人組（滞在長め・単価高め）が増加',
-    };
-  }
-  return {
-    id: 'evening',
-    label: 'イブニング',
-    description: '仕事帰りやディナー利用が混在する時間帯',
-  };
+  if (minute >= END_MINUTE) return { id: 'closed', label: '営業終了' };
+  if (minute < 11 * 60 + 30) return { id: 'morning', label: 'モーニング' };
+  if (minute < 13 * 60 + 30) return { id: 'lunch', label: 'ランチピーク' };
+  if (minute < 14 * 60) return { id: 'transition', label: 'アイドル移行' };
+  if (minute < 17 * 60) return { id: 'cafe', label: 'カフェタイム' };
+  return { id: 'evening', label: 'イブニング' };
 }
 
 function createInitialSeats(): Seat[] {
   return [
-    {
-      id: 'C1',
-      label: 'カウンター1',
-      kind: 'counter',
-      capacity: 1,
-      status: 'AVAILABLE',
-      position: { x: 405, y: 148 },
-      approachPoint: { x: 405, y: 205 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-    },
-    {
-      id: 'C2',
-      label: 'カウンター2',
-      kind: 'counter',
-      capacity: 1,
-      status: 'AVAILABLE',
-      position: { x: 520, y: 148 },
-      approachPoint: { x: 520, y: 205 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-    },
-    {
-      id: 'C3',
-      label: 'カウンター3',
-      kind: 'counter',
-      capacity: 1,
-      status: 'AVAILABLE',
-      position: { x: 635, y: 148 },
-      approachPoint: { x: 635, y: 205 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-    },
-    {
-      id: 'T4_A',
-      label: '4人席A',
-      kind: 'table4',
-      capacity: 4,
-      status: 'AVAILABLE',
-      position: { x: 475, y: 334 },
-      approachPoint: { x: 372, y: 334 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-    },
-    {
-      id: 'T4_B',
-      label: '4人席B',
-      kind: 'table4',
-      capacity: 4,
-      status: 'AVAILABLE',
-      position: { x: 475, y: 500 },
-      approachPoint: { x: 372, y: 500 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-    },
-    {
-      id: 'T8_L',
-      label: '8人席(上)',
-      kind: 'table8_half',
-      capacity: 4,
-      status: 'AVAILABLE',
-      position: { x: 815, y: 348 },
-      approachPoint: { x: 695, y: 348 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-      partnerSeatId: 'T8_R',
-    },
-    {
-      id: 'T8_R',
-      label: '8人席(下)',
-      kind: 'table8_half',
-      capacity: 4,
-      status: 'AVAILABLE',
-      position: { x: 815, y: 488 },
-      approachPoint: { x: 695, y: 488 },
-      occupiedBy: null,
-      clearingProgress: 0,
-      reservedByStaffId: null,
-      partnerSeatId: 'T8_L',
-    },
+    { id: 'S1', label: '1人席1', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'S2', label: '1人席2', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'S3', label: '1人席3', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'S4', label: '1人席4', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'S5', label: '1人席5', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'S6', label: '1人席6', kind: 'solo', capacity: 1, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'T4_A', label: '4人席A', kind: 'table4', capacity: 4, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'T4_B', label: '4人席B', kind: 'table4', capacity: 4, status: 'AVAILABLE', occupiedBy: null },
+    { id: 'T4_C', label: '4人席C', kind: 'table4', capacity: 4, status: 'AVAILABLE', occupiedBy: null },
   ];
-}
-
-function createInitialStaff(): StaffMember[] {
-  return [
-    {
-      id: 'staff_1',
-      name: '店員A',
-      state: 'IDLE',
-      position: { x: 455, y: 238 },
-      homePosition: { x: 455, y: 238 },
-      targetSeatId: null,
-      targetCustomer: null,
-      clearDurationGameMinutes: CLEAR_DURATION_GAME_MINUTES,
-      clearElapsedGameMinutes: 0,
-    },
-    {
-      id: 'staff_2',
-      name: '店員B',
-      state: 'IDLE',
-      position: { x: 595, y: 238 },
-      homePosition: { x: 595, y: 238 },
-      targetSeatId: null,
-      targetCustomer: null,
-      clearDurationGameMinutes: CLEAR_DURATION_GAME_MINUTES,
-      clearElapsedGameMinutes: 0,
-    },
-  ];
-}
-
-export function createInitialSimulationState(): SimulationState {
-  return {
-    currentMinute: START_MINUTE,
-    isDayFinished: false,
-    nextCustomerId: 1,
-    nextLogId: 2,
-    nextSpawnInMinutes: 0.8,
-    seats: createInitialSeats(),
-    waitingQueue: [],
-    staff: createInitialStaff(),
-    pendingOrderPreviews: [],
-    logs: [
-      {
-        id: 1,
-        timeMinute: START_MINUTE,
-        timeText: formatGameTime(START_MINUTE),
-        category: 'system',
-        message: '10:00 開店しました。本日の営業を開始します。',
-      },
-    ],
-    stats: {
-      revenue: 0,
-      servedParties: 0,
-      servedPeople: 0,
-      lostParties: 0,
-      lostPeople: 0,
-      lostRevenue: 0,
-      sharedSeatingCount: 0,
-      exceptionSeatingCount: 0,
-      occupancy: {
-        counterPersonMinutes: 0,
-        table4PersonMinutes: 0,
-        table8PersonMinutes: 0,
-        elapsedMinutes: 0,
-      },
-    },
-  };
-}
-
-export function appendLog(
-  state: SimulationState,
-  category: LogCategory,
-  message: string,
-  minuteOverride?: number,
-): void {
-  const minute = minuteOverride ?? state.currentMinute;
-  const entry: OperationLogEntry = {
-    id: state.nextLogId++,
-    timeMinute: minute,
-    timeText: formatGameTime(minute),
-    category,
-    message,
-  };
-  state.logs.unshift(entry);
-  if (state.logs.length > 250) {
-    state.logs.length = 250;
-  }
 }
 
 function randRange(min: number, max: number): number {
@@ -274,317 +102,152 @@ function pickWeighted<T>(items: Array<{ value: T; weight: number }>): T {
   return items[items.length - 1].value;
 }
 
-function getNextSpawnInterval(minute: number): number {
-  if (minute < 11 * 60 + 30) {
-    return randRange(7.2, 12.8);
-  }
-  if (minute < 13 * 60 + 30) {
-    return randRange(3.2, 6.0);
-  }
-  if (minute < 14 * 60) {
-    return randRange(6.2, 10.0);
-  }
-  if (minute < 17 * 60) {
-    return randRange(4.2, 7.8);
-  }
-  return randRange(6.8, 11.2);
-}
+function createCustomer(
+  state: GameState,
+  forceServiceType?: ServiceType,
+  forceSize?: number,
+): WaitingCustomer {
+  const period = getTimePeriod(state.currentMinute).id;
 
-function spawnCustomerForPeriod(state: SimulationState): void {
-  const minute = state.currentMinute;
-  const period = getTimePeriod(minute).id;
+  const takeoutChance =
+    period === 'lunch' ? 0.34 : period === 'morning' ? 0.3 : period === 'cafe' ? 0.22 : 0.26;
+  const serviceType: ServiceType =
+    forceServiceType ?? (Math.random() < takeoutChance ? 'takeout' : 'dine_in');
 
-  let partySize = 1;
-  let stayMinutes = 25;
-  let patienceMinutes = 25;
-  let unitPrice = 1000;
-
-  if (period === 'morning') {
-    partySize = pickWeighted([
-      { value: 1, weight: 55 },
-      { value: 2, weight: 30 },
-      { value: 3, weight: 10 },
-      { value: 4, weight: 5 },
-    ]);
-    stayMinutes = partySize === 1 ? randRange(20, 34) : randRange(30, 46);
-    patienceMinutes = partySize === 1 ? randRange(22, 30) : randRange(28, 38);
-    unitPrice = Math.round(randRange(850, 1100) / 50) * 50;
-  } else if (period === 'lunch') {
-    partySize = pickWeighted([
-      { value: 1, weight: 64 },
-      { value: 2, weight: 18 },
-      { value: 3, weight: 8 },
-      { value: 4, weight: 10 },
-    ]);
-    stayMinutes = partySize === 1 ? randRange(16, 26) : randRange(26, 38);
-    patienceMinutes = partySize === 1 ? randRange(15, 22) : randRange(20, 28);
-    unitPrice = Math.round(randRange(1050, 1350) / 50) * 50;
-  } else if (period === 'transition') {
-    partySize = pickWeighted([
-      { value: 1, weight: 40 },
-      { value: 2, weight: 30 },
-      { value: 3, weight: 15 },
-      { value: 4, weight: 15 },
-    ]);
-    stayMinutes = randRange(28, 44);
-    patienceMinutes = randRange(24, 34);
-    unitPrice = Math.round(randRange(1100, 1400) / 50) * 50;
-  } else if (period === 'cafe') {
-    partySize = pickWeighted([
-      { value: 1, weight: 20 },
-      { value: 2, weight: 28 },
-      { value: 3, weight: 22 },
-      { value: 4, weight: 30 },
-    ]);
-    if (partySize === 1) {
-      stayMinutes = randRange(32, 46);
-      patienceMinutes = randRange(24, 32);
-      unitPrice = Math.round(randRange(1200, 1500) / 50) * 50;
+  let partySize = forceSize ?? 1;
+  if (!forceSize) {
+    if (serviceType === 'takeout') {
+      partySize = pickWeighted([
+        { value: 1, weight: 68 },
+        { value: 2, weight: 26 },
+        { value: 3, weight: 6 },
+      ]);
+    } else if (period === 'morning') {
+      partySize = pickWeighted([
+        { value: 1, weight: 52 },
+        { value: 2, weight: 28 },
+        { value: 3, weight: 10 },
+        { value: 4, weight: 10 },
+      ]);
+    } else if (period === 'lunch') {
+      partySize = pickWeighted([
+        { value: 1, weight: 56 },
+        { value: 2, weight: 20 },
+        { value: 3, weight: 10 },
+        { value: 4, weight: 14 },
+      ]);
+    } else if (period === 'cafe') {
+      partySize = pickWeighted([
+        { value: 1, weight: 24 },
+        { value: 2, weight: 28 },
+        { value: 3, weight: 20 },
+        { value: 4, weight: 28 },
+      ]);
     } else {
-      stayMinutes = randRange(44, 68);
-      patienceMinutes = randRange(30, 42);
-      unitPrice = Math.round(randRange(1400, 1800) / 50) * 50;
+      partySize = pickWeighted([
+        { value: 1, weight: 40 },
+        { value: 2, weight: 28 },
+        { value: 3, weight: 15 },
+        { value: 4, weight: 17 },
+      ]);
     }
-  } else {
-    // evening
-    partySize = pickWeighted([
-      { value: 1, weight: 36 },
-      { value: 2, weight: 30 },
-      { value: 3, weight: 16 },
-      { value: 4, weight: 18 },
-    ]);
-    stayMinutes =
-      partySize === 1
-        ? randRange(24, 38)
-        : randRange(36, 56);
-    patienceMinutes = randRange(26, 36);
-    unitPrice = Math.round(randRange(1200, 1600) / 50) * 50;
   }
 
-  // Cap queue visually/logically at 10 waiting parties; if over 10, immediate walkout
-  if (state.waitingQueue.length >= 10) {
-    const lostAmount = partySize * unitPrice;
-    state.stats.lostParties += 1;
-    state.stats.lostPeople += partySize;
-    state.stats.lostRevenue += lostAmount;
-    appendLog(
-      state,
-      'loss',
-      `${formatGameTime(minute)} ${partyLabel(partySize)}が行列過多のため入店せず帰宅（損失 -${formatYen(lostAmount)}）`,
-    );
-    return;
+  let stayMinutes = 0;
+  if (serviceType === 'dine_in') {
+    if (period === 'lunch') {
+      stayMinutes = partySize === 1 ? randRange(36, 54) : randRange(50, 76);
+    } else if (period === 'cafe') {
+      stayMinutes = partySize === 1 ? randRange(48, 72) : randRange(65, 98);
+    } else {
+      stayMinutes = partySize === 1 ? randRange(42, 66) : randRange(56, 86);
+    }
   }
 
-  const customer: WaitingCustomer = {
+  const patienceMinutes =
+    serviceType === 'takeout'
+      ? randRange(54, 74)
+      : partySize === 1
+        ? randRange(58, 80)
+        : randRange(70, 96);
+
+  const memberOrders = generateGroupOrder(partySize, period, serviceType);
+  const orderTotal = calculateOrderTotal(memberOrders);
+
+  return {
     id: state.nextCustomerId++,
     partySize,
-    unitPrice,
+    serviceType,
     stayMinutes,
     patienceMinutes,
     maxPatienceMinutes: patienceMinutes,
-    arrivedAtMinute: minute,
-    assignedStaffId: null,
-    isExceptionalUrgent: false,
-    memberOrders: generateGroupOrder(partySize, period),
+    arrivedAtMinute: state.currentMinute,
+    memberOrders,
+    orderTotal,
   };
-  state.waitingQueue.push(customer);
 }
 
-export function partyLabel(size: number): string {
-  return size === 1 ? '1人客' : `${size}人組`;
+function getNextSpawnInterval(state: GameState): number {
+  const queueLen = state.waitingQueue.length;
+  if (queueLen <= 1) return randRange(4.0, 7.2);
+  if (queueLen === 2) return randRange(9.0, 14.0);
+  if (queueLen === 3) return randRange(14.0, 21.0);
+  return randRange(22.0, 30.0);
 }
 
-function getRuleAllowsSeatKind(
-  party: WaitingCustomer,
-  targetKind: 'counter' | 'table4' | 'table8',
-  queueLength: number,
-  rules: SeatingRules,
-): { allowed: boolean; isException: boolean } {
-  const ratio = party.patienceMinutes / party.maxPatienceMinutes;
-  const isUrgent = rules.exceptionOnLowPatience && ratio < 0.25;
-
-  if (party.partySize === 1) {
-    if (targetKind === 'counter') return { allowed: true, isException: false };
-    if (targetKind === 'table4') {
-      if (rules.soloToFourSeat === 'always') return { allowed: true, isException: false };
-      if (rules.soloToFourSeat === 'queue3plus' && queueLength >= 3) {
-        return { allowed: true, isException: false };
-      }
-      if (isUrgent) return { allowed: true, isException: true };
-      return { allowed: false, isException: false };
-    }
-    if (targetKind === 'table8') {
-      return isUrgent ? { allowed: true, isException: true } : { allowed: false, isException: false };
-    }
-  }
-
-  if (party.partySize === 2 || party.partySize === 3) {
-    if (targetKind === 'counter') return { allowed: false, isException: false };
-    if (targetKind === 'table4') return { allowed: true, isException: false };
-    if (targetKind === 'table8') {
-      if (rules.smallGroupToEightSeat === 'always') return { allowed: true, isException: false };
-      if (rules.smallGroupToEightSeat === 'queue3plus' && queueLength >= 3) {
-        return { allowed: true, isException: false };
-      }
-      if (isUrgent) return { allowed: true, isException: true };
-      return { allowed: false, isException: false };
-    }
-  }
-
-  if (party.partySize === 4) {
-    if (targetKind === 'counter') return { allowed: false, isException: false };
-    if (targetKind === 'table4') return { allowed: true, isException: false };
-    if (targetKind === 'table8') return { allowed: true, isException: false };
-  }
-
-  // 5-8 people
-  if (targetKind === 'table8') return { allowed: true, isException: false };
-  return { allowed: false, isException: false };
-}
-
-interface SeatMatch {
-  seat: Seat;
-  occupiesWholeEightTable: boolean;
-  isException: boolean;
-}
-
-function isSeatFree(seat: Seat): boolean {
-  return seat.status === 'AVAILABLE' && seat.reservedByStaffId === null;
-}
-
-function findBestSeatForParty(
-  party: WaitingCustomer,
-  seats: Seat[],
-  queueLength: number,
-  rules: SeatingRules,
-): SeatMatch | null {
-  // 1. Try Counter for solo customers
-  if (party.partySize === 1) {
-    const freeCounter = seats.find((s) => s.kind === 'counter' && isSeatFree(s));
-    if (freeCounter) {
-      return { seat: freeCounter, occupiesWholeEightTable: false, isException: false };
-    }
-  }
-
-  // 2. Try 4-seat table for 1..4 customers
-  if (party.partySize <= 4) {
-    const check4 = getRuleAllowsSeatKind(party, 'table4', queueLength, rules);
-    if (check4.allowed) {
-      const freeTable4 = seats.find((s) => s.kind === 'table4' && isSeatFree(s));
-      if (freeTable4) {
-        return { seat: freeTable4, occupiesWholeEightTable: false, isException: check4.isException };
-      }
-    }
-  }
-
-  // 3. Try 8-seat table
-  const check8 = getRuleAllowsSeatKind(party, 'table8', queueLength, rules);
-  if (!check8.allowed) return null;
-
-  const t8L = seats.find((s) => s.id === 'T8_L');
-  const t8R = seats.find((s) => s.id === 'T8_R');
-  if (!t8L || !t8R) return null;
-
-  const bothFree = isSeatFree(t8L) && isSeatFree(t8R);
-
-  // 5..8 people ALWAYS require both halves
-  if (party.partySize >= 5) {
-    if (bothFree) {
-      return { seat: t8L, occupiesWholeEightTable: true, isException: false };
-    }
-    return null;
-  }
-
-  // 1..4 people at 8-seat table
-  if (rules.allowEightSeatSharing) {
-    // Prefer half that already has a guest in the partner half (keeps full 8-seat capacity free longer when possible!)
-    // Actually: if one half is OCCUPIED (not whole table) and the other is FREE -> sit in the free half (creates sharing!)
-    // Otherwise if both halves are free -> sit in T8_L (leaving T8_R open for another <=4 group).
-    if (isSeatFree(t8L) && t8R.status === 'OCCUPIED' && !t8R.occupiedBy?.isWholeEightTable) {
-      return { seat: t8L, occupiesWholeEightTable: false, isException: check8.isException };
-    }
-    if (isSeatFree(t8R) && t8L.status === 'OCCUPIED' && !t8L.occupiedBy?.isWholeEightTable) {
-      return { seat: t8R, occupiesWholeEightTable: false, isException: check8.isException };
-    }
-    if (isSeatFree(t8L) && t8R.status !== 'LINKED_OCCUPIED' && t8R.status !== 'LINKED_CLEARING') {
-      return { seat: t8L, occupiesWholeEightTable: false, isException: check8.isException };
-    }
-    if (isSeatFree(t8R) && t8L.status !== 'LINKED_OCCUPIED' && t8L.status !== 'LINKED_CLEARING') {
-      return { seat: t8R, occupiesWholeEightTable: false, isException: check8.isException };
-    }
-  } else {
-    // Sharing prohibited -> must take the entire 8-seat table exclusively
-    if (bothFree) {
-      return { seat: t8L, occupiesWholeEightTable: true, isException: check8.isException };
-    }
-  }
-
-  return null;
-}
-
-function moveTowards(current: Point, target: Point, maxDist: number): { point: Point; arrived: boolean } {
-  const dx = target.x - current.x;
-  const dy = target.y - current.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist <= maxDist || dist < 0.5) {
-    return { point: { x: target.x, y: target.y }, arrived: true };
-  }
-  const ratio = maxDist / dist;
-  return {
-    point: {
-      x: current.x + dx * ratio,
-      y: current.y + dy * ratio,
+export function createInitialGameState(): GameState {
+  const state: GameState = {
+    currentMinute: START_MINUTE,
+    isDayFinished: false,
+    nextCustomerId: 1,
+    nextSpawnInMinutes: 6.0,
+    seats: createInitialSeats(),
+    waitingQueue: [],
+    selectedQueueCustomerId: null,
+    activeOrder: null,
+    stats: {
+      revenue: 0,
+      penaltyPoints: 0,
+      penaltiesYen: 0,
+      dineInServedParties: 0,
+      dineInServedPeople: 0,
+      takeoutServedParties: 0,
+      takeoutServedPeople: 0,
+      justifiedRefusals: 0,
+      lostParties: 0,
+      lostPeople: 0,
+      lostRevenue: 0,
+      mistakes: {
+        queue_skip: 0,
+        wrong_service_type: 0,
+        capacity_short: 0,
+        occupied_seat: 0,
+        false_full_refusal: 0,
+        wrong_order: 0,
+      },
+      occupancy: {
+        soloPersonMinutes: 0,
+        table4PersonMinutes: 0,
+        elapsedMinutes: 0,
+      },
     },
-    arrived: false,
   };
+
+  // Start with 3 waiting customers right away
+  state.waitingQueue.push(createCustomer(state, 'dine_in', 2));
+  state.waitingQueue.push(createCustomer(state, 'takeout', 1));
+  state.waitingQueue.push(createCustomer(state, 'dine_in', 1));
+
+  return state;
 }
 
-function getSeatDisplayNameForLog(seat: Seat, occupiesWholeEight: boolean): string {
-  if (seat.kind === 'counter') return 'カウンター席';
-  if (seat.kind === 'table4') return seat.label;
-  return occupiesWholeEight ? '8人席' : seat.label;
-}
-
-function finalizeSeatCheckout(state: SimulationState, seat: Seat, isClosing: boolean): void {
-  if (seat.status !== 'OCCUPIED' || !seat.occupiedBy) return;
-
-  const info = seat.occupiedBy;
-  const finalBill = info.isSharedDiscount
-    ? Math.round((info.baseTotal * 0.9) / 10) * 10
-    : info.baseTotal;
-
-  state.stats.revenue += finalBill;
-
-  const shareTag = info.isSharedDiscount ? '・相席10%引' : '';
-  if (!isClosing) {
-    appendLog(
-      state,
-      'checkout',
-      `${formatGameTime(state.currentMinute)} ${partyLabel(info.partySize)}がお会計・退店（+${formatYen(finalBill)}${shareTag}）`,
-    );
-  }
-
-  const wasWholeEight = info.isWholeEightTable;
-  seat.occupiedBy = null;
-  seat.status = 'NEEDS_CLEARING';
-  seat.clearingProgress = 0;
-
-  if (wasWholeEight && seat.partnerSeatId) {
-    const partner = state.seats.find((s) => s.id === seat.partnerSeatId);
-    if (partner) {
-      partner.occupiedBy = null;
-      partner.status = 'LINKED_CLEARING';
-      partner.clearingProgress = 0;
-    }
-  }
-}
-
-export function stepSimulation(
-  state: SimulationState,
+export function stepGameSimulation(
+  state: GameState,
   deltaGameMinutes: number,
-  rules: SeatingRules,
-): void {
-  if (state.isDayFinished || deltaGameMinutes <= 0) return;
+): { justFinished: boolean; walkedOutCount: number } {
+  if (state.isDayFinished || deltaGameMinutes <= 0) {
+    return { justFinished: false, walkedOutCount: 0 };
+  }
 
   const prevMinute = state.currentMinute;
   let nextMinute = prevMinute + deltaGameMinutes;
@@ -598,384 +261,348 @@ export function stepSimulation(
   const dt = nextMinute - prevMinute;
   state.currentMinute = nextMinute;
 
-  // 1. Update occupancy accumulators
+  // 1. Occupancy accumulation (actual partySize, even if 4 people sit at a solo seat)
   state.stats.occupancy.elapsedMinutes += dt;
   for (const seat of state.seats) {
     if (seat.status === 'OCCUPIED' && seat.occupiedBy) {
       const pMin = seat.occupiedBy.partySize * dt;
-      if (seat.kind === 'counter') {
-        state.stats.occupancy.counterPersonMinutes += pMin;
-      } else if (seat.kind === 'table4') {
-        state.stats.occupancy.table4PersonMinutes += pMin;
-      } else {
-        state.stats.occupancy.table8PersonMinutes += pMin;
-      }
+      if (seat.kind === 'solo') state.stats.occupancy.soloPersonMinutes += pMin;
+      else state.stats.occupancy.table4PersonMinutes += pMin;
     }
   }
 
-  // 2. Spawn customers (stop new arrivals after 19:45)
-  if (!hitClosing && state.currentMinute < END_MINUTE - 15) {
-    state.nextSpawnInMinutes -= dt;
-    if (state.nextSpawnInMinutes <= 0) {
-      spawnCustomerForPeriod(state);
-      state.nextSpawnInMinutes = getNextSpawnInterval(state.currentMinute);
-    }
-  }
-
-  // 3. Update seated customers' stay timers
+  // 2. Seated timers (no clearing wait)
   for (const seat of state.seats) {
     if (seat.status === 'OCCUPIED' && seat.occupiedBy) {
       seat.occupiedBy.remainingStayMinutes -= dt;
-      if (seat.occupiedBy.remainingStayMinutes <= 0 && !hitClosing) {
-        finalizeSeatCheckout(state, seat, false);
+      if (seat.occupiedBy.remainingStayMinutes <= 0) {
+        seat.occupiedBy = null;
+        seat.status = 'AVAILABLE';
       }
     }
   }
 
-  // 4. Update waiting customers' patience
+  // 3. Waiting queue patience (freeze patience of currently selected customer while picking seat)
+  let walkedOutCount = 0;
   const remainingQueue: WaitingCustomer[] = [];
-  for (const customer of state.waitingQueue) {
-    // Once a staff member is actively walking over to seat them, freeze patience so they don't vanish mid-greeting
-    if (customer.assignedStaffId !== null) {
-      remainingQueue.push(customer);
+  for (const cust of state.waitingQueue) {
+    if (cust.id === state.selectedQueueCustomerId) {
+      remainingQueue.push(cust);
       continue;
     }
-
-    customer.patienceMinutes -= dt;
-    if (customer.patienceMinutes <= 0) {
-      const lostAmount = customer.partySize * customer.unitPrice;
+    cust.patienceMinutes -= dt;
+    if (cust.patienceMinutes <= 0) {
+      walkedOutCount += 1;
       state.stats.lostParties += 1;
-      state.stats.lostPeople += customer.partySize;
-      state.stats.lostRevenue += lostAmount;
-      appendLog(
-        state,
-        'loss',
-        `${formatGameTime(state.currentMinute)} ${partyLabel(customer.partySize)}が満席・待ち切れのため帰宅（損失 -${formatYen(lostAmount)}）`,
-      );
+      state.stats.lostPeople += cust.partySize;
+      state.stats.lostRevenue += cust.orderTotal;
     } else {
-      remainingQueue.push(customer);
+      remainingQueue.push(cust);
     }
   }
   state.waitingQueue = remainingQueue;
 
-  // 5. Assign tasks to idle active staff
-  const activeStaffIds = rules.staffCount === 1 ? ['staff_1'] : ['staff_1', 'staff_2'];
-  const dirtySeatsExist = state.seats.some(
-    (s) => s.status === 'NEEDS_CLEARING' && s.reservedByStaffId === null,
-  );
-
-  for (const staff of state.staff) {
-    if (!activeStaffIds.includes(staff.id)) continue;
-    if (staff.state !== 'IDLE') continue;
-
-    // Check if an urgent customer (<25% patience) can be seated immediately
-    const queueLen = state.waitingQueue.length;
-    const unseated = state.waitingQueue.filter((c) => c.assignedStaffId === null);
-
-    // Sort candidates: urgent (<25%) first, then FIFO arrival order
-    const prioritized = [...unseated].sort((a, b) => {
-      const aUrgent = a.patienceMinutes / a.maxPatienceMinutes < 0.25 ? 0 : 1;
-      const bUrgent = b.patienceMinutes / b.maxPatienceMinutes < 0.25 ? 0 : 1;
-      if (aUrgent !== bUrgent) return aUrgent - bUrgent;
-      return a.arrivedAtMinute - b.arrivedAtMinute;
-    });
-
-    let assignedSeating = false;
-    for (const candidate of prioritized) {
-      const match = findBestSeatForParty(candidate, state.seats, queueLen, rules);
-      if (match) {
-        candidate.assignedStaffId = staff.id;
-        candidate.isExceptionalUrgent = match.isException;
-        match.seat.reservedByStaffId = staff.id;
-        if (match.occupiesWholeEightTable && match.seat.partnerSeatId) {
-          const partner = state.seats.find((s) => s.id === match.seat.partnerSeatId);
-          if (partner) partner.reservedByStaffId = staff.id;
-        }
-        staff.state = 'MOVING_TO_QUEUE';
-        staff.targetSeatId = match.seat.id;
-        staff.targetCustomer = {
-          ...candidate,
-          // Store whole-table intent inside a temporary flag via customer
-        };
-        assignedSeating = true;
-        break;
-      }
-    }
-
-    // If no one can be seated (or no one is waiting), clear dirty tables
-    if (!assignedSeating && dirtySeatsExist) {
-      const dirtySeat = state.seats.find(
-        (s) => s.status === 'NEEDS_CLEARING' && s.reservedByStaffId === null,
-      );
-      if (dirtySeat) {
-        dirtySeat.reservedByStaffId = staff.id;
-        staff.state = 'MOVING_TO_CLEAR';
-        staff.targetSeatId = dirtySeat.id;
-        staff.clearElapsedGameMinutes = 0;
-      }
+  // 4. Continuous spawning
+  if (!hitClosing && state.currentMinute < END_MINUTE - 8 && state.waitingQueue.length < 7) {
+    state.nextSpawnInMinutes -= dt;
+    if (state.nextSpawnInMinutes <= 0) {
+      state.waitingQueue.push(createCustomer(state));
+      state.nextSpawnInMinutes = getNextSpawnInterval(state);
     }
   }
 
-  // 6. Update staff movement and actions
-  const stepDist = STAFF_MOVE_SPEED_PER_GAME_MIN * dt;
-  for (const staff of state.staff) {
-    if (staff.state === 'IDLE') {
-      // Drift cleanly back to home position
-      const moved = moveTowards(staff.position, staff.homePosition, stepDist * 0.85);
-      staff.position = moved.point;
-      continue;
-    }
-
-    if (staff.state === 'MOVING_TO_QUEUE') {
-      const moved = moveTowards(staff.position, QUEUE_RECEPTION_POINT, stepDist);
-      staff.position = moved.point;
-      if (moved.arrived && staff.targetCustomer && staff.targetSeatId) {
-        // Remove customer from waiting queue and begin guiding to seat
-        const idx = state.waitingQueue.findIndex((c) => c.id === staff.targetCustomer!.id);
-        if (idx !== -1) {
-          state.waitingQueue.splice(idx, 1);
-        }
-
-        const seat = state.seats.find((s) => s.id === staff.targetSeatId);
-        const partner = seat?.partnerSeatId
-          ? state.seats.find((s) => s.id === seat.partnerSeatId)
-          : undefined;
-        const willOccupyWholeEight =
-          seat?.kind === 'table8_half' &&
-          (staff.targetCustomer.partySize >= 5 || !rules.allowEightSeatSharing) &&
-          partner?.reservedByStaffId === staff.id;
-        const seatLabel = seat ? getSeatDisplayNameForLog(seat, willOccupyWholeEight) : '店内席';
-
-        state.pendingOrderPreviews.push({
-          customerId: staff.targetCustomer.id,
-          partySize: staff.targetCustomer.partySize,
-          targetSeatId: staff.targetSeatId,
-          targetSeatLabel: seatLabel,
-          isWholeEightTable: willOccupyWholeEight,
-          orders: staff.targetCustomer.memberOrders,
-          createdAtMinute: state.currentMinute,
-        });
-
-        staff.state = 'GUIDING_TO_SEAT';
-      }
-      continue;
-    }
-
-    if (staff.state === 'GUIDING_TO_SEAT') {
-      const seat = state.seats.find((s) => s.id === staff.targetSeatId);
-      const cust = staff.targetCustomer;
-      if (!seat || !cust) {
-        staff.state = 'IDLE';
-        staff.targetSeatId = null;
-        staff.targetCustomer = null;
-        continue;
-      }
-
-      const moved = moveTowards(staff.position, seat.approachPoint, stepDist);
-      staff.position = moved.point;
-
-      if (moved.arrived) {
-        // Determine whole-table vs half-table for 8-seat
-        const partner = seat.partnerSeatId
-          ? state.seats.find((s) => s.id === seat.partnerSeatId)
-          : undefined;
-
-        const occupiesWholeEight =
-          seat.kind === 'table8_half' &&
-          (cust.partySize >= 5 || !rules.allowEightSeatSharing) &&
-          partner?.reservedByStaffId === staff.id;
-
-        // Check if partner half is currently occupied -> 相席成立!
-        let isSharedNow = false;
-        if (
-          seat.kind === 'table8_half' &&
-          !occupiesWholeEight &&
-          partner &&
-          partner.status === 'OCCUPIED' &&
-          partner.occupiedBy &&
-          !partner.occupiedBy.isWholeEightTable
-        ) {
-          isSharedNow = true;
-          partner.occupiedBy.isSharedDiscount = true;
-          state.stats.sharedSeatingCount += 1;
-        }
-
-        seat.status = 'OCCUPIED';
-        seat.reservedByStaffId = null;
-        seat.occupiedBy = {
-          customerId: cust.id,
-          partySize: cust.partySize,
-          unitPrice: cust.unitPrice,
-          baseTotal: cust.partySize * cust.unitPrice,
-          remainingStayMinutes: cust.stayMinutes,
-          totalStayMinutes: cust.stayMinutes,
-          isWholeEightTable: occupiesWholeEight,
-          isSharedDiscount: isSharedNow,
-          seatedAtMinute: state.currentMinute,
-          memberOrders: cust.memberOrders,
-        };
-
-        if (occupiesWholeEight && partner) {
-          partner.status = 'LINKED_OCCUPIED';
-          partner.reservedByStaffId = null;
-          partner.occupiedBy = null;
-        } else if (partner && partner.reservedByStaffId === staff.id) {
-          partner.reservedByStaffId = null;
-        }
-
-        state.stats.servedParties += 1;
-        state.stats.servedPeople += cust.partySize;
-        if (cust.isExceptionalUrgent) {
-          state.stats.exceptionSeatingCount += 1;
-        }
-
-        const seatName = getSeatDisplayNameForLog(seat, occupiesWholeEight);
-        const notes: string[] = [];
-        if (cust.isExceptionalUrgent) notes.push('我慢限界例外');
-        if (isSharedNow) notes.push('相席成立・単価-10%');
-        const noteStr = notes.length > 0 ? `（${notes.join(' / ')}）` : '';
-        const orderSnippet = getShortGroupOrderSummary(cust.memberOrders);
-        const orderStr = orderSnippet ? `｜注文: ${orderSnippet}` : '';
-
-        appendLog(
-          state,
-          'seat',
-          `${formatGameTime(state.currentMinute)} ${partyLabel(cust.partySize)}が${seatName}に着席${noteStr}${orderStr}`,
-        );
-
-        staff.state = 'IDLE';
-        staff.targetSeatId = null;
-        staff.targetCustomer = null;
-      }
-      continue;
-    }
-
-    if (staff.state === 'MOVING_TO_CLEAR') {
-      const seat = state.seats.find((s) => s.id === staff.targetSeatId);
-      if (!seat || seat.status !== 'NEEDS_CLEARING') {
-        if (seat && seat.reservedByStaffId === staff.id) {
-          seat.reservedByStaffId = null;
-        }
-        staff.state = 'IDLE';
-        staff.targetSeatId = null;
-        continue;
-      }
-
-      const moved = moveTowards(staff.position, seat.approachPoint, stepDist);
-      staff.position = moved.point;
-      if (moved.arrived) {
-        staff.state = 'CLEARING';
-        staff.clearElapsedGameMinutes = 0;
-      }
-      continue;
-    }
-
-    if (staff.state === 'CLEARING') {
-      const seat = state.seats.find((s) => s.id === staff.targetSeatId);
-      if (!seat || seat.status !== 'NEEDS_CLEARING') {
-        staff.state = 'IDLE';
-        staff.targetSeatId = null;
-        continue;
-      }
-
-      staff.clearElapsedGameMinutes += dt;
-      seat.clearingProgress = Math.min(1, staff.clearElapsedGameMinutes / staff.clearDurationGameMinutes);
-
-      if (staff.clearElapsedGameMinutes >= staff.clearDurationGameMinutes) {
-        seat.status = 'AVAILABLE';
-        seat.clearingProgress = 0;
-        seat.reservedByStaffId = null;
-
-        if (seat.partnerSeatId) {
-          const partner = state.seats.find((s) => s.id === seat.partnerSeatId);
-          if (partner && partner.status === 'LINKED_CLEARING') {
-            partner.status = 'AVAILABLE';
-            partner.clearingProgress = 0;
-            partner.reservedByStaffId = null;
-          }
-        }
-
-        staff.state = 'IDLE';
-        staff.targetSeatId = null;
-        staff.clearElapsedGameMinutes = 0;
-      }
-    }
-  }
-
-  // 7. Handle 20:00 closing settlement
+  // 5. Closing bell
   if (hitClosing) {
     state.isDayFinished = true;
+    state.selectedQueueCustomerId = null;
+    state.activeOrder = null;
+    state.waitingQueue = [];
+    return { justFinished: true, walkedOutCount };
+  }
 
-    // Settle any customer currently being guided by staff
-    let settledParties = 0;
-    let settledAmount = 0;
-    for (const staff of state.staff) {
-      if (staff.state === 'GUIDING_TO_SEAT' && staff.targetCustomer) {
-        const bill = staff.targetCustomer.partySize * staff.targetCustomer.unitPrice;
-        state.stats.revenue += bill;
-        state.stats.servedParties += 1;
-        state.stats.servedPeople += staff.targetCustomer.partySize;
-        settledParties += 1;
-        settledAmount += bill;
-      }
-      staff.state = 'IDLE';
-      staff.targetCustomer = null;
-      staff.targetSeatId = null;
+  return { justFinished: false, walkedOutCount };
+}
+
+function addPenalty(state: GameState, type: MistakeType, points: number): void {
+  if (points <= 0) return;
+  state.stats.mistakes[type] += points;
+  state.stats.penaltyPoints += points;
+  state.stats.penaltiesYen = state.stats.penaltyPoints * PENALTY_YEN_PER_POINT;
+}
+
+export function canGuideCustomerNow(state: GameState, cust: WaitingCustomer): boolean {
+  if (cust.serviceType === 'takeout') return true;
+  return state.seats.some((s) => s.status === 'AVAILABLE' && s.capacity >= cust.partySize);
+}
+
+/**
+ * Returns the ID of the earliest customer in the queue who can currently be guided.
+ */
+export function findFirstGuidableCustomerId(state: GameState): number | null {
+  for (const cust of state.waitingQueue) {
+    if (canGuideCustomerNow(state, cust)) {
+      return cust.id;
+    }
+  }
+  return null;
+}
+
+export function toggleQueueSelection(
+  state: GameState,
+  customerId: number,
+): 'selected' | 'canceled' | 'ignored' {
+  if (state.isDayFinished || state.activeOrder !== null) return 'ignored';
+  if (state.selectedQueueCustomerId === customerId) {
+    state.selectedQueueCustomerId = null;
+    return 'canceled';
+  }
+  const exists = state.waitingQueue.some((c) => c.id === customerId);
+  if (!exists) return 'ignored';
+  state.selectedQueueCustomerId = customerId;
+  return 'selected';
+}
+
+export interface ActionResult {
+  ok: boolean;
+  tone: 'success' | 'error' | 'info';
+  message: string;
+}
+
+/**
+ * Confirms seat (or takeout) for the currently selected waiting customer.
+ * Always transitions immediately into Order Mode, recording any penalties.
+ */
+export function commitSeatOrTakeout(
+  state: GameState,
+  target: { type: 'seat'; seatId: string } | { type: 'takeout' },
+): ActionResult {
+  const selectedId = state.selectedQueueCustomerId;
+  if (selectedId === null) {
+    return { ok: false, tone: 'info', message: '先に左の待ち行列から客を選んでください' };
+  }
+
+  const idx = state.waitingQueue.findIndex((c) => c.id === selectedId);
+  if (idx === -1) {
+    state.selectedQueueCustomerId = null;
+    return { ok: false, tone: 'error', message: '選択した客が見つかりません' };
+  }
+
+  const cust = state.waitingQueue[idx];
+  const penaltyNotes: string[] = [];
+  let addedPoints = 0;
+
+  // 1. Queue skip check against the earliest currently guidable customer
+  const firstGuidableId = findFirstGuidableCustomerId(state);
+  if (firstGuidableId !== null && cust.id !== firstGuidableId) {
+    addPenalty(state, 'queue_skip', cust.partySize);
+    addedPoints += cust.partySize;
+    penaltyNotes.push(`順番飛ばし+${cust.partySize}pt`);
+  }
+
+  let destinationLabel = '持ち帰り';
+  let destinationKind: 'seat' | 'takeout' = 'takeout';
+
+  if (target.type === 'takeout') {
+    destinationKind = 'takeout';
+    destinationLabel = '持ち帰り';
+    if (cust.serviceType !== 'takeout') {
+      addPenalty(state, 'wrong_service_type', cust.partySize);
+      addedPoints += cust.partySize;
+      penaltyNotes.push(`区分違い+${cust.partySize}pt`);
+    }
+  } else {
+    const seat = state.seats.find((s) => s.id === target.seatId);
+    if (!seat) {
+      return { ok: false, tone: 'error', message: '席が見つかりません' };
+    }
+    destinationKind = 'seat';
+    destinationLabel = seat.label;
+
+    if (cust.serviceType === 'takeout') {
+      addPenalty(state, 'wrong_service_type', cust.partySize);
+      addedPoints += cust.partySize;
+      penaltyNotes.push(`区分違い+${cust.partySize}pt`);
+    }
+    if (seat.status === 'OCCUPIED') {
+      addPenalty(state, 'occupied_seat', cust.partySize);
+      addedPoints += cust.partySize;
+      penaltyNotes.push(`バッティング+${cust.partySize}pt`);
+    }
+    if (seat.capacity < cust.partySize) {
+      addPenalty(state, 'capacity_short', cust.partySize);
+      addedPoints += cust.partySize;
+      penaltyNotes.push(`定員不足+${cust.partySize}pt`);
     }
 
-    for (const seat of state.seats) {
-      if (seat.status === 'OCCUPIED' && seat.occupiedBy) {
-        const info = seat.occupiedBy;
-        const bill = info.isSharedDiscount
-          ? Math.round((info.baseTotal * 0.9) / 10) * 10
-          : info.baseTotal;
-        settledParties += 1;
-        settledAmount += bill;
-        finalizeSeatCheckout(state, seat, true);
-      }
-    }
+    // Seat them immediately (even 4 people in a 1-person seat, or overwriting on collision)
+    const stay = cust.stayMinutes > 0 ? cust.stayMinutes : 30;
+    seat.status = 'OCCUPIED';
+    seat.occupiedBy = {
+      customerId: cust.id,
+      partySize: cust.partySize,
+      remainingStayMinutes: stay,
+      totalStayMinutes: stay,
+      seatedAtMinute: state.currentMinute,
+    };
+  }
 
-    if (settledParties > 0) {
-      appendLog(
-        state,
-        'checkout',
-        `20:00 閉店精算：店内の${settledParties}組がお会計完了（+${formatYen(settledAmount)}）`,
-      );
-    }
+  // Remove from queue & enter Order Mode
+  state.waitingQueue.splice(idx, 1);
+  state.selectedQueueCustomerId = null;
+  state.activeOrder = {
+    customer: cust,
+    destinationLabel,
+    destinationKind,
+    input: createEmptyGroupedOrder(),
+  };
 
-    if (state.waitingQueue.length > 0) {
-      appendLog(
-        state,
-        'system',
-        `20:00 閉店時刻のため、待機中${state.waitingQueue.length}組のご案内を終了しました。`,
-      );
-      state.waitingQueue = [];
-    }
+  if (addedPoints > 0) {
+    return {
+      ok: true,
+      tone: 'error',
+      message: `${penaltyNotes.join(' / ')}`,
+    };
+  }
 
-    appendLog(
-      state,
-      'system',
-      `20:00 本日の営業を終了しました（総売上 ${formatYen(state.stats.revenue)}）`,
-    );
+  return {
+    ok: true,
+    tone: 'info',
+    message: `${partyLabel(cust.partySize)} → ${destinationLabel} を確定。注文を入力してください`,
+  };
+}
+
+export function submitFullHouseRefusal(state: GameState): ActionResult {
+  const selectedId = state.selectedQueueCustomerId;
+  if (selectedId === null) {
+    return { ok: false, tone: 'info', message: '先に待ち行列から客を選んでください' };
+  }
+  const idx = state.waitingQueue.findIndex((c) => c.id === selectedId);
+  if (idx === -1) {
+    state.selectedQueueCustomerId = null;
+    return { ok: false, tone: 'error', message: '客が見つかりません' };
+  }
+  const cust = state.waitingQueue[idx];
+
+  if (canGuideCustomerNow(state, cust)) {
+    addPenalty(state, 'false_full_refusal', cust.partySize);
+    return {
+      ok: false,
+      tone: 'error',
+      message: `誤断り +${cust.partySize}pt：まだ案内できます`,
+    };
+  }
+
+  // Justified refusal — remove from queue with 0 penalty!
+  state.waitingQueue.splice(idx, 1);
+  state.selectedQueueCustomerId = null;
+  state.stats.justifiedRefusals += 1;
+  return {
+    ok: true,
+    tone: 'success',
+    message: `満席のため ${partyLabel(cust.partySize)} を丁寧にお断りしました（減点なし）`,
+  };
+}
+
+export function commitActiveOrder(state: GameState): ActionResult {
+  const session = state.activeOrder;
+  if (!session) {
+    return { ok: false, tone: 'info', message: '入力中の注文がありません' };
+  }
+
+  const cust = session.customer;
+  const diff = computeOrderMismatchPoints(cust.memberOrders, session.input);
+
+  if (diff.points > 0) {
+    addPenalty(state, 'wrong_order', diff.points);
+  }
+
+  state.stats.revenue += cust.orderTotal;
+  if (cust.serviceType === 'takeout') {
+    state.stats.takeoutServedParties += 1;
+    state.stats.takeoutServedPeople += cust.partySize;
+  } else {
+    state.stats.dineInServedParties += 1;
+    state.stats.dineInServedPeople += cust.partySize;
+  }
+
+  state.activeOrder = null;
+
+  if (diff.points > 0) {
+    return {
+      ok: true,
+      tone: 'error',
+      message: `完了 +${formatYen(cust.orderTotal)} / 注文誤差 +${diff.points}pt`,
+    };
+  }
+
+  return {
+    ok: true,
+    tone: 'success',
+    message: `完璧！ +${formatYen(cust.orderTotal)}（${partyLabel(cust.partySize)}完了）`,
+  };
+}
+
+export function computeFinalScore(state: GameState): number {
+  return state.stats.revenue - state.stats.penaltiesYen;
+}
+
+export function computeOccupancyPercent(state: GameState): number {
+  const elapsed = Math.max(1, state.stats.occupancy.elapsedMinutes);
+  const totalPMin =
+    state.stats.occupancy.soloPersonMinutes + state.stats.occupancy.table4PersonMinutes;
+  return (totalPMin / (TOTAL_SEAT_CAPACITY * elapsed)) * 100;
+}
+
+export function computeRank(finalScore: number): 'S' | 'A' | 'B' | 'C' {
+  if (finalScore >= 32000) return 'S';
+  if (finalScore >= 21000) return 'A';
+  if (finalScore >= 12000) return 'B';
+  return 'C';
+}
+
+export function loadBestScore(): BestScoreRecord | null {
+  try {
+    for (const legacyKey of LEGACY_STORAGE_KEYS) {
+      window.localStorage.removeItem(legacyKey);
+    }
+    const raw = window.localStorage.getItem(BEST_SCORE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BestScoreRecord>;
+    if (
+      typeof parsed.finalScore !== 'number' ||
+      !isVersionAtLeast(parsed.version, MIN_COMPATIBLE_RECORD_VERSION)
+    ) {
+      window.localStorage.removeItem(BEST_SCORE_STORAGE_KEY);
+      return null;
+    }
+    return parsed as BestScoreRecord;
+  } catch {
+    return null;
   }
 }
 
-export interface OccupancyBreakdown {
-  overallPercent: number;
-  counterPercent: number;
-  table4Percent: number;
-  table8Percent: number;
-}
-
-export function computeOccupancyBreakdown(state: SimulationState): OccupancyBreakdown {
-  const elapsed = Math.max(1, state.stats.occupancy.elapsedMinutes);
-  const { counterPersonMinutes, table4PersonMinutes, table8PersonMinutes } = state.stats.occupancy;
-  const totalPersonMinutes = counterPersonMinutes + table4PersonMinutes + table8PersonMinutes;
-
-  return {
-    overallPercent: (totalPersonMinutes / (TOTAL_SEAT_CAPACITY * elapsed)) * 100,
-    counterPercent: (counterPersonMinutes / (3 * elapsed)) * 100,
-    table4Percent: (table4PersonMinutes / (8 * elapsed)) * 100,
-    table8Percent: (table8PersonMinutes / (8 * elapsed)) * 100,
+export function saveBestScoreIfHigher(state: GameState): {
+  isNewBest: boolean;
+  best: BestScoreRecord;
+} {
+  const finalScore = computeFinalScore(state);
+  const current: BestScoreRecord = {
+    version: APP_VERSION,
+    finalScore,
+    revenue: state.stats.revenue,
+    occupancyPercent: computeOccupancyPercent(state),
+    penaltyPoints: state.stats.penaltyPoints,
+    achievedAt: new Date().toLocaleDateString('ja-JP'),
   };
+
+  const prev = loadBestScore();
+  if (!prev || finalScore > prev.finalScore) {
+    try {
+      window.localStorage.setItem(BEST_SCORE_STORAGE_KEY, JSON.stringify(current));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return { isNewBest: true, best: current };
+  }
+  return { isNewBest: false, best: prev };
 }

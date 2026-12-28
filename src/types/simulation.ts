@@ -1,40 +1,16 @@
-import { MemberOrder } from '../data/menu';
+import { GroupedOrderInput, MemberOrder, ServiceType } from '../data/menu';
 
-export type RuleFrequency = 'always' | 'queue3plus' | 'never';
+export type GamePhase = 'TITLE' | 'PLAYING' | 'FINISHED';
 
-export interface SeatingRules {
-  soloToFourSeat: RuleFrequency;
-  smallGroupToEightSeat: RuleFrequency;
-  exceptionOnLowPatience: boolean;
-  allowEightSeatSharing: boolean;
-  staffCount: 1 | 2;
-}
-
-export type SeatKind = 'counter' | 'table4' | 'table8_half';
-
-export type SeatStatus =
-  | 'AVAILABLE'
-  | 'OCCUPIED'
-  | 'NEEDS_CLEARING'
-  | 'LINKED_OCCUPIED' // Used by T8_R when a single party occupies the whole 8-seat table
-  | 'LINKED_CLEARING'; // Used by T8_R when whole-table party leaves and T8_L manages clearing
-
-export interface Point {
-  x: number;
-  y: number;
-}
+export type SeatKind = 'solo' | 'table4';
+export type SeatStatus = 'AVAILABLE' | 'OCCUPIED';
 
 export interface SeatedPartyInfo {
   customerId: number;
   partySize: number;
-  unitPrice: number;
-  baseTotal: number;
   remainingStayMinutes: number;
   totalStayMinutes: number;
-  isWholeEightTable: boolean;
-  isSharedDiscount: boolean;
   seatedAtMinute: number;
-  memberOrders: MemberOrder[];
 }
 
 export interface Seat {
@@ -43,83 +19,74 @@ export interface Seat {
   kind: SeatKind;
   capacity: number;
   status: SeatStatus;
-  position: Point;
-  approachPoint: Point;
   occupiedBy: SeatedPartyInfo | null;
-  clearingProgress: number; // 0 to 1
-  reservedByStaffId: string | null;
-  partnerSeatId?: string;
 }
 
 export interface WaitingCustomer {
   id: number;
   partySize: number;
-  unitPrice: number;
+  serviceType: ServiceType;
   stayMinutes: number;
   patienceMinutes: number;
   maxPatienceMinutes: number;
   arrivedAtMinute: number;
-  assignedStaffId: string | null;
-  isExceptionalUrgent: boolean;
   memberOrders: MemberOrder[];
+  orderTotal: number;
 }
 
-export interface OrderPreviewEvent {
-  customerId: number;
-  partySize: number;
-  targetSeatId: string;
-  targetSeatLabel: string;
-  isWholeEightTable: boolean;
-  orders: MemberOrder[];
-  createdAtMinute: number;
+export interface ActiveOrderSession {
+  customer: WaitingCustomer;
+  destinationLabel: string;
+  destinationKind: 'seat' | 'takeout';
+  input: GroupedOrderInput;
 }
 
-export type StaffState =
-  | 'IDLE'
-  | 'MOVING_TO_QUEUE'
-  | 'GUIDING_TO_SEAT'
-  | 'MOVING_TO_CLEAR'
-  | 'CLEARING';
+export type MistakeType =
+  | 'queue_skip'
+  | 'wrong_service_type'
+  | 'capacity_short'
+  | 'occupied_seat'
+  | 'false_full_refusal'
+  | 'wrong_order';
 
-export interface StaffMember {
-  id: string;
-  name: string;
-  state: StaffState;
-  position: Point;
-  homePosition: Point;
-  targetSeatId: string | null;
-  targetCustomer: WaitingCustomer | null;
-  clearDurationGameMinutes: number;
-  clearElapsedGameMinutes: number;
-}
-
-export type LogCategory = 'seat' | 'checkout' | 'loss' | 'clear' | 'rule' | 'system';
-
-export interface OperationLogEntry {
-  id: number;
-  timeMinute: number;
-  timeText: string;
-  category: LogCategory;
-  message: string;
+export interface MistakeBreakdown {
+  queue_skip: number;
+  wrong_service_type: number;
+  capacity_short: number;
+  occupied_seat: number;
+  false_full_refusal: number;
+  wrong_order: number;
 }
 
 export interface OccupancyAccumulators {
-  counterPersonMinutes: number;
+  soloPersonMinutes: number;
   table4PersonMinutes: number;
-  table8PersonMinutes: number;
   elapsedMinutes: number;
 }
 
 export interface SimulationStats {
   revenue: number;
-  servedParties: number;
-  servedPeople: number;
+  penaltyPoints: number;
+  penaltiesYen: number;
+  dineInServedParties: number;
+  dineInServedPeople: number;
+  takeoutServedParties: number;
+  takeoutServedPeople: number;
+  justifiedRefusals: number;
   lostParties: number;
   lostPeople: number;
   lostRevenue: number;
-  sharedSeatingCount: number;
-  exceptionSeatingCount: number;
+  mistakes: MistakeBreakdown;
   occupancy: OccupancyAccumulators;
+}
+
+export interface BestScoreRecord {
+  version: string;
+  finalScore: number;
+  revenue: number;
+  occupancyPercent: number;
+  penaltyPoints: number;
+  achievedAt: string;
 }
 
 export type TimePeriodId = 'morning' | 'lunch' | 'transition' | 'cafe' | 'evening' | 'closed';
@@ -127,21 +94,22 @@ export type TimePeriodId = 'morning' | 'lunch' | 'transition' | 'cafe' | 'evenin
 export interface TimePeriodInfo {
   id: TimePeriodId;
   label: string;
-  description: string;
 }
 
-export type SimSpeed = 0 | 1 | 2;
+export interface FeedbackMessage {
+  id: number;
+  tone: 'success' | 'error' | 'info';
+  message: string;
+}
 
-export interface SimulationState {
+export interface GameState {
   currentMinute: number;
   isDayFinished: boolean;
   nextCustomerId: number;
-  nextLogId: number;
   nextSpawnInMinutes: number;
   seats: Seat[];
   waitingQueue: WaitingCustomer[];
-  staff: StaffMember[];
-  logs: OperationLogEntry[];
-  pendingOrderPreviews: OrderPreviewEvent[];
+  selectedQueueCustomerId: number | null;
+  activeOrder: ActiveOrderSession | null;
   stats: SimulationStats;
 }
