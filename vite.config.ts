@@ -4,9 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
   const usePolling = process.env.VITE_USE_POLLING === 'true';
   return {
+    base: command === 'build' ? '/game-cafe/' : '/',
     plugins: [
       react(),
       tailwindcss(),
