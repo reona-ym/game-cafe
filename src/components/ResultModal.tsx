@@ -39,7 +39,7 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1F120A]/65 flex items-center justify-center p-3">
-      <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden">
+      <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-[456px] max-h-[92dvh] flex flex-col overflow-hidden">
         <div className="shrink-0 h-3.5 awning-trim border-b-2 border-[#3B2416]" />
 
         {/* Header */}
@@ -92,8 +92,8 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
             </div>
           </div>
 
-          {/* 2-Column Breakdown */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          {/* Stacked Portrait Breakdown */}
+          <div className="grid grid-cols-1 gap-3 text-xs">
             {/* Service & Occupancy Breakdown */}
             <div className="bg-[#FFFDF6] border-2 border-[#7A5233] rounded-xl p-3 space-y-2 shadow-[0_2px_0_rgba(74,46,27,0.2)]">
               <div className="flex items-baseline justify-between border-b border-dashed border-[#B09070] pb-1.5">

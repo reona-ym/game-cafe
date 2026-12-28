@@ -337,118 +337,174 @@ export default function App() {
       ? hud.waitingQueue.find((c) => c.id === hud.selectedQueueCustomerId) ?? null
       : null;
 
+  const queueIndices = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'];
+
   return (
-    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#2B1A10] text-[#2B1B12] select-none">
-      {/* Compact Single-Row Retro Wood Header Bar (40px, Pixel 9a landscape friendly) */}
-      <header className="relative shrink-0 h-10 wood-bar border-b-2 border-[#24150C] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 overflow-x-auto text-[#FAF3E3]">
-        <div className="flex items-center gap-1.5 shrink-0">
-          <PixelCafeLogo className="w-5 h-5 shrink-0" />
-          <h1 className="text-sm font-bold font-pixel tracking-wide text-[#FAF3E3] whitespace-nowrap">
-            純喫茶ワーク
-          </h1>
-          <span className="text-[11px] font-mono-num text-[#D6BA96] whitespace-nowrap">
-            v{APP_VERSION}
-          </span>
-        </div>
+    <div className="h-dvh w-screen overflow-hidden bg-[#21130B] flex justify-center">
+      <div className="relative h-dvh w-full max-w-[480px] overflow-hidden flex flex-col bg-[#2B1A10] text-[#2B1B12] select-none sm:border-x-[3px] sm:border-[#1A0E07] sm:shadow-[0_0_48px_rgba(0,0,0,0.55)]">
+        {/* Compact 2-Row Retro Wood Header Bar (64px total, zero horizontal clipping on portrait phones) */}
+        <header className="relative shrink-0 wood-bar border-b-2 border-[#24150C] pt-[env(safe-area-inset-top)] text-[#FAF3E3]">
+          {/* Row 1: Brand + Actions */}
+          <div className="h-9 px-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <PixelCafeLogo className="w-5 h-5 shrink-0" />
+              <h1 className="text-sm font-bold font-pixel tracking-wide text-[#FAF3E3] whitespace-nowrap truncate">
+                純喫茶ワーク
+              </h1>
+              <span className="text-[11px] font-mono-num text-[#D6BA96] whitespace-nowrap shrink-0">
+                v{APP_VERSION}
+              </span>
+            </div>
 
-        <div className="flex items-baseline gap-2 shrink-0 text-xs">
-          <span className="text-sm font-bold font-mono-num text-[#FAF3E3] whitespace-nowrap">
-            {formatGameTime(hud.currentMinute)}
-            <span className="text-[11px] font-medium text-[#CBB08D] ml-0.5">/20:00</span>
-          </span>
-          <span aria-hidden="true" className="text-[#8C6543]">
-            ·
-          </span>
-          <span className="font-bold text-[#F3DFBC] whitespace-nowrap">{period.label}</span>
-          <span aria-hidden="true" className="text-[#8C6543]">
-            ·
-          </span>
-          <span className="font-mono-num font-bold text-[#F8DA8A] whitespace-nowrap">
-            売上 {formatYen(hud.revenue)}
-          </span>
-          <span aria-hidden="true" className="text-[#8C6543]">
-            ·
-          </span>
-          <span
-            className={`font-mono-num font-bold whitespace-nowrap ${
-              hud.penaltyPoints > 0 ? 'text-[#FF9E8A]' : 'text-[#CBB08D]'
-            }`}
-          >
-            減点 {hud.penaltyPoints}pt
-          </span>
-        </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={isMuted ? '音をオンにする' : '音をオフにする'}
+                className="p-1.5 text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn cursor-pointer"
+              >
+                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            aria-label={isMuted ? '音をオンにする' : '音をオフにする'}
-            className="p-1.5 text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn cursor-pointer"
-          >
-            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          </button>
+              {phase === 'PLAYING' && (
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                    isPaused ? 'bg-[#D97724] text-[#FAF3E3]' : 'bg-[#FAF3E3] text-[#2B1B12]'
+                  }`}
+                >
+                  {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                  {isPaused ? '再開' : '停止'}
+                </button>
+              )}
 
-          {phase === 'PLAYING' && (
-            <button
-              type="button"
-              onClick={handleTogglePause}
-              className={`px-2 py-1 text-xs font-bold rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                isPaused
-                  ? 'bg-[#D97724] text-[#FAF3E3]'
-                  : 'bg-[#FAF3E3] text-[#2B1B12]'
+              <button
+                type="button"
+                onClick={handleStartGame}
+                aria-label="最初からやり直す"
+                className="px-2 py-1 text-[11px] font-bold text-[#2B1B12] bg-[#F2DFBC] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>リトライ</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2: Time / Period / Revenue / Penalty pt */}
+          <div className="h-7 px-2.5 border-t border-[#5A3822]/60 flex items-baseline justify-between gap-1.5 text-[11px] bg-[#2D1B11]/45">
+            <span className="font-bold font-mono-num text-[#FAF3E3] whitespace-nowrap">
+              {formatGameTime(hud.currentMinute)}
+              <span className="text-[10px] font-medium text-[#CBB08D]">/20:00</span>
+            </span>
+            <span aria-hidden="true" className="text-[#8C6543]">
+              ·
+            </span>
+            <span className="font-bold text-[#F3DFBC] whitespace-nowrap truncate">
+              {period.label}
+            </span>
+            <span aria-hidden="true" className="text-[#8C6543]">
+              ·
+            </span>
+            <span className="font-mono-num font-bold text-[#F8DA8A] whitespace-nowrap">
+              売上 {formatYen(hud.revenue)}
+            </span>
+            <span aria-hidden="true" className="text-[#8C6543]">
+              ·
+            </span>
+            <span
+              className={`font-mono-num font-bold whitespace-nowrap ${
+                hud.penaltyPoints > 0 ? 'text-[#FF9E8A]' : 'text-[#CBB08D]'
               }`}
             >
-              {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              {isPaused ? '再開' : '停止'}
-            </button>
-          )}
+              減点 {hud.penaltyPoints}pt
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleStartGame}
-            aria-label="最初からやり直す"
-            className="px-2 py-1 text-xs font-bold text-[#2B1B12] bg-[#F2DFBC] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">リトライ</span>
-          </button>
-        </div>
+          {/* Brass progress line */}
+          <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-[3px] bg-[#24150C]">
+            <div
+              className="h-full bg-[#D4A34C] transition-[width] duration-150"
+              style={{ width: `${dayProgressPct}%` }}
+            />
+          </div>
+        </header>
 
-        {/* Brass progress line */}
-        <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-[3px] bg-[#24150C]">
+        {/* Main Play Area (Portrait Top/Bottom Split) */}
+        <main className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
+          {/* Upper: Large Interactive Portrait Floor Canvas */}
           <div
-            className="h-full bg-[#D4A34C] transition-[width] duration-150"
-            style={{ width: `${dayProgressPct}%` }}
-          />
-        </div>
-      </header>
+            ref={canvasWrapRef}
+            className="flex-1 min-h-0 flex items-center justify-center p-1.5 cafe-wall-bg"
+          >
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handleCanvasPointerDown}
+              className={`rounded-lg border-[3px] border-[#2B180E] shadow-[0_5px_0_rgba(24,12,6,0.45)] ${
+                selectedCustomer && !isPaused ? 'cursor-pointer' : 'cursor-default'
+              }`}
+            />
+          </div>
 
-      {/* Main Play Area */}
-      <main className="flex-1 min-h-0 relative overflow-hidden">
-        {/* Floor Screen: Left Waiting Queue + Right Interactive Canvas */}
-        <div className="h-full w-full flex min-h-0">
-          {/* Left Waiting Queue Column (Warm corkboard & order slips) */}
-          <aside className="w-[210px] sm:w-[228px] shrink-0 queue-wood-bg border-r-[3px] border-[#3B2416] flex flex-col min-h-0 pl-[env(safe-area-inset-left)]">
-            <div className="px-2.5 py-1.5 border-b-2 border-[#4A2E1B] flex items-center justify-between shrink-0 bg-[#4A2E1B] text-[#FAF3E3]">
-              <span className="text-xs font-bold font-pixel tracking-wide">待ち行列</span>
+          {/* Middle: Selection Mode Action Strip */}
+          <div className="shrink-0 h-11 wood-bar border-y-2 border-[#24150C] px-2.5 flex items-center justify-between gap-2 text-[#FAF3E3]">
+            {selectedCustomer ? (
+              <>
+                <div className="text-xs font-bold font-pixel text-[#9EE8F0] whitespace-nowrap truncate min-w-0">
+                  ▶ {partyLabel(selectedCustomer.partySize)}（
+                  {selectedCustomer.serviceType === 'takeout' ? '持帰' : '店内'}）
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCancelQueueSelection}
+                    className="px-2.5 py-1 text-[11px] font-bold text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    解除
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRefuseFull}
+                    className="px-2.5 py-1 text-[11px] font-bold text-[#FAF3E3] bg-[#B83B2A] rounded-md retro-btn whitespace-nowrap cursor-pointer"
+                  >
+                    今満席で断る
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="text-[11px] font-bold text-[#EAD5B3] truncate">
+                下の待ち行列からお客さまを選択（先頭以外は減点）
+              </div>
+            )}
+          </div>
+
+          {/* Lower: Compact Horizontal Waiting Queue (~1/4 viewport height, thumb zone) */}
+          <section className="shrink-0 h-[158px] queue-wood-bg flex flex-col pb-[env(safe-area-inset-bottom)]">
+            <div className="shrink-0 h-6 px-2.5 bg-[#4A2E1B] border-b border-[#2B180E] flex items-center justify-between text-[#FAF3E3]">
+              <span className="text-[11px] font-bold font-pixel tracking-wide">
+                待ち行列（左が先頭）
+              </span>
               <span className="text-[11px] font-mono-num font-bold text-[#F8DA8A]">
                 {hud.waitingQueue.length}組
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden px-2 py-2 flex flex-nowrap items-stretch gap-2">
               {hud.waitingQueue.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-center text-xs font-bold text-[#4A2E1B] bg-[#FAF3E3]/65 border-2 border-dashed border-[#6A4429] rounded-lg px-3">
+                <div className="flex-1 flex items-center justify-center text-center text-xs font-bold text-[#4A2E1B] bg-[#FAF3E3]/70 border-2 border-dashed border-[#6A4429] rounded-lg px-3">
                   まもなく次のお客さまが来店します
                 </div>
               ) : (
-                hud.waitingQueue.map((cust) => {
+                hud.waitingQueue.map((cust, idx) => {
                   const ratio = Math.max(
                     0,
                     Math.min(1, cust.patienceMinutes / cust.maxPatienceMinutes),
                   );
                   const isUrgent = ratio < 0.28;
                   const isSelected = hud.selectedQueueCustomerId === cust.id;
+                  const isHead = idx === 0;
                   const interactive = phase === 'PLAYING' && !isPaused && !hud.activeOrder;
 
                   return (
@@ -457,9 +513,9 @@ export default function App() {
                       type="button"
                       disabled={!interactive}
                       onClick={() => handleToggleQueueCustomer(cust.id)}
-                      className={`w-full text-left p-2 rounded-lg transition-all retro-card ${
+                      className={`shrink-0 w-[96px] text-left p-1.5 rounded-lg flex flex-col justify-between transition-all retro-card ${
                         isSelected
-                          ? 'bg-[#D7F0F2] border-[#145866] translate-x-[2px] cursor-pointer'
+                          ? 'bg-[#D7F0F2] border-[#145866] -translate-y-[2px] cursor-pointer'
                           : interactive
                             ? isUrgent
                               ? 'bg-[#FCE8E3] border-[#B83B2A] animate-urgent-wiggle cursor-pointer'
@@ -467,9 +523,41 @@ export default function App() {
                             : 'bg-[#FAF3E3]/70 border-[#6A4429] opacity-75 cursor-default'
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      {/* Top row: Physical Queue Order + Service Type */}
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`text-[10px] font-bold font-pixel whitespace-nowrap ${
+                            isSelected
+                              ? 'text-[#0F4C5C]'
+                              : isHead
+                                ? 'text-[#8E3226]'
+                                : 'text-[#6A4A33]'
+                          }`}
+                        >
+                          {isSelected
+                            ? '選択中'
+                            : isHead
+                              ? `${queueIndices[idx] ?? '1'}先頭`
+                              : queueIndices[idx] ?? `${idx + 1}`}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.2 rounded border whitespace-nowrap ${
+                            cust.serviceType === 'takeout'
+                              ? 'bg-[#FDE6C4] border-[#B86320] text-[#7D3A08]'
+                              : 'bg-[#DCECE0] border-[#3F6F46] text-[#274B2C]'
+                          }`}
+                        >
+                          {cust.serviceType === 'takeout' && (
+                            <PixelTakeoutBag className="w-2.5 h-2.5" />
+                          )}
+                          {cust.serviceType === 'takeout' ? '持帰' : '店内'}
+                        </span>
+                      </div>
+
+                      {/* Center: Icon + Party Size (no 'タップで案内' text!) */}
+                      <div className="flex items-center gap-1.5 my-1">
                         <div
-                          className={`shrink-0 w-8 h-8 rounded-md border-2 flex items-center justify-center ${
+                          className={`shrink-0 w-7 h-7 rounded-md border-2 flex items-center justify-center ${
                             isSelected
                               ? 'bg-[#BCE6EB] border-[#145866]'
                               : isUrgent
@@ -481,123 +569,48 @@ export default function App() {
                             partySize={cust.partySize}
                             serviceType={cust.serviceType}
                             urgent={isUrgent}
-                            className="w-6 h-6"
+                            className="w-5 h-5"
                           />
                         </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-baseline justify-between gap-1">
-                            <span
-                              className={`text-xs font-bold font-pixel ${
-                                isSelected ? 'text-[#0F4C5C]' : 'text-[#2B1B12]'
-                              }`}
-                            >
-                              {partyLabel(cust.partySize)}
-                            </span>
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                cust.serviceType === 'takeout'
-                                  ? 'bg-[#FDE6C4] border-[#B86320] text-[#7D3A08]'
-                                  : 'bg-[#DCECE0] border-[#3F6F46] text-[#274B2C]'
-                              }`}
-                            >
-                              {cust.serviceType === 'takeout' && (
-                                <PixelTakeoutBag className="w-2.5 h-2.5" />
-                              )}
-                              {cust.serviceType === 'takeout' ? '持帰' : '店内'}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-1 mt-0.5">
-                            <span
-                              className={`text-[10px] font-bold truncate ${
-                                isSelected ? 'text-[#145866]' : 'text-[#6A4A33]'
-                              }`}
-                            >
-                              {isSelected ? '選択中（再タップ解除）' : 'タップで案内'}
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono-num font-bold ${
-                                isUrgent ? 'text-[#B83B2A]' : 'text-[#6A4A33]'
-                              }`}
-                            >
-                              {Math.ceil(ratio * 100)}%
-                            </span>
-                          </div>
-                        </div>
+                        <span
+                          className={`text-xs font-bold font-pixel leading-tight ${
+                            isSelected ? 'text-[#0F4C5C]' : 'text-[#2B1B12]'
+                          }`}
+                        >
+                          {partyLabel(cust.partySize)}
+                        </span>
                       </div>
 
-                      <div className="mt-1.5 h-2 w-full bg-[#E3D1B0] border border-[#4A2E1B] rounded-sm overflow-hidden">
-                        <div
-                          className={`h-full transition-[width] duration-150 ${
-                            isUrgent
-                              ? 'bg-[#C94432]'
-                              : ratio < 0.55
-                                ? 'bg-[#D9822B]'
-                                : 'bg-[#4B8A56]'
-                          }`}
-                          style={{ width: `${ratio * 100}%` }}
-                        />
+                      {/* Bottom: Patience Bar + % */}
+                      <div>
+                        <div className="flex items-center justify-end mb-0.5">
+                          <span
+                            className={`text-[10px] font-mono-num font-bold leading-none ${
+                              isUrgent ? 'text-[#B83B2A]' : 'text-[#6A4A33]'
+                            }`}
+                          >
+                            {Math.ceil(ratio * 100)}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-[#E3D1B0] border border-[#4A2E1B] rounded-sm overflow-hidden">
+                          <div
+                            className={`h-full transition-[width] duration-150 ${
+                              isUrgent
+                                ? 'bg-[#C94432]'
+                                : ratio < 0.55
+                                  ? 'bg-[#D9822B]'
+                                  : 'bg-[#4B8A56]'
+                            }`}
+                            style={{ width: `${ratio * 100}%` }}
+                          />
+                        </div>
                       </div>
                     </button>
                   );
                 })
               )}
             </div>
-          </aside>
-
-          {/* Right Interactive Floor Canvas + Bottom Selection Strip */}
-          <div className="flex-1 min-w-0 flex flex-col min-h-0 cafe-wall-bg pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
-            <div
-              ref={canvasWrapRef}
-              className="flex-1 min-h-0 flex items-center justify-center p-1.5"
-            >
-              <canvas
-                ref={canvasRef}
-                onPointerDown={handleCanvasPointerDown}
-                className={`rounded-lg border-[3px] border-[#2B180E] shadow-[0_6px_0_rgba(24,12,6,0.45)] ${
-                  selectedCustomer && !isPaused ? 'cursor-pointer' : 'cursor-default'
-                }`}
-              />
-            </div>
-
-            {/* Selection Mode Action Strip */}
-            <div className="shrink-0 h-11 wood-bar border-t-2 border-[#24150C] px-3 flex items-center justify-between gap-2 text-[#FAF3E3]">
-              {selectedCustomer ? (
-                <>
-                  <div className="flex items-baseline gap-2 min-w-0 text-xs">
-                    <span className="font-bold font-pixel text-[#9EE8F0] whitespace-nowrap truncate">
-                      ▶ 選択中：{partyLabel(selectedCustomer.partySize)}（
-                      {selectedCustomer.serviceType === 'takeout' ? '持帰' : '店内'}）→ 空席か持ち帰りをタップ
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleCancelQueueSelection}
-                      className="px-2.5 py-1 text-xs font-bold text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      選択解除
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRefuseFull}
-                      className="px-2.5 py-1 text-xs font-bold text-[#FAF3E3] bg-[#B83B2A] rounded-md retro-btn whitespace-nowrap cursor-pointer"
-                    >
-                      今満席で断る
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="text-xs font-bold text-[#EAD5B3] truncate">
-                  左の待ち行列からお客さまをタップしてください（再タップで解除・先頭外は減点）
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+          </section>
 
         {/* Full-Screen 4-Row Grouped Order Input Overlay */}
         {phase === 'PLAYING' && hud.activeOrder && (
@@ -687,11 +700,11 @@ export default function App() {
                   </li>
                 </ol>
 
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <div className="text-xs text-[#5C3D28] font-mono-num font-bold">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                  <div className="text-xs text-[#5C3D28] font-mono-num font-bold min-w-0">
                     {bestRecord ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Trophy className="w-3.5 h-3.5 text-[#C98A28]" />
+                      <span className="inline-flex items-center gap-1 flex-wrap">
+                        <Trophy className="w-3.5 h-3.5 text-[#C98A28] shrink-0" />
                         ベスト {formatYen(bestRecord.finalScore)} ·{' '}
                         {bestRecord.occupancyPercent.toFixed(1)}% · {bestRecord.penaltyPoints}pt
                       </span>
@@ -703,7 +716,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleStartGame}
-                    className="px-5 py-2.5 text-sm font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="px-5 py-2.5 text-sm font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ml-auto"
                   >
                     <Play className="w-4 h-4" />
                     営業スタート
@@ -724,6 +737,7 @@ export default function App() {
           onRetry={handleStartGame}
         />
       )}
+      </div>
     </div>
   );
 }
