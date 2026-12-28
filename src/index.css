@@ -1,14 +1,187 @@
 @import "tailwindcss";
 
+:root {
+  --cafe-walnut: #3b2416;
+  --cafe-walnut-deep: #24150c;
+  --cafe-wood: #8c5a32;
+  --cafe-wood-light: #c89b6e;
+  --cafe-cream: #faf3e3;
+  --cafe-parchment: #f1e3c6;
+  --cafe-border: #5a3822;
+  --cafe-ink: #2b1b12;
+  --cafe-ink-soft: #6a4a33;
+  --cafe-teal: #1f7a8c;
+  --cafe-teal-light: #d7f0f2;
+  --cafe-amber: #d97724;
+  --cafe-berry: #b83b2a;
+  --cafe-matcha: #3f6f46;
+  --cafe-brass: #d4a34c;
+}
+
 @layer base {
   html,
   body {
-    font-family: "Plus Jakarta Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+    font-family: "Zen Maru Gothic", system-ui, -apple-system, "Hiragino Maru Gothic ProN", sans-serif;
     font-feature-settings: "palt";
+    overscroll-behavior: none;
+    background-color: var(--cafe-walnut-deep);
+    color: var(--cafe-ink);
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  .font-pixel {
+    font-family: "DotGothic16", "Zen Maru Gothic", monospace;
+    letter-spacing: 0.02em;
   }
 
   .font-mono-num {
-    font-family: "JetBrains Mono", "Noto Sans JP", monospace;
+    font-family: "DotGothic16", "Zen Maru Gothic", monospace;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Dark wood plank bar for header/footer */
+  .wood-bar {
+    background-color: #422717;
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        rgba(255, 224, 180, 0.03) 0px,
+        rgba(255, 224, 180, 0.03) 2px,
+        transparent 2px,
+        transparent 16px
+      ),
+      linear-gradient(180deg, #53321e 0%, #3d2415 55%, #2f1b0f 100%);
+  }
+
+  /* Warm striped café wall backdrop around floor canvas */
+  .cafe-wall-bg {
+    background-color: #6f492d;
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        rgba(43, 27, 18, 0.14) 0px,
+        rgba(43, 27, 18, 0.14) 24px,
+        transparent 24px,
+        transparent 48px
+      ),
+      linear-gradient(180deg, #7d5333 0%, #633f26 100%);
+  }
+
+  /* Side queue warm corkboard / wood backdrop */
+  .queue-wood-bg {
+    background-color: #c99d6e;
+    background-image:
+      radial-gradient(rgba(74, 44, 24, 0.16) 1px, transparent 1px),
+      radial-gradient(rgba(255, 243, 214, 0.25) 1px, transparent 1px),
+      linear-gradient(180deg, #d0a679 0%, #bc8d5d 100%);
+    background-size: 16px 16px, 20px 20px, 100% 100%;
+    background-position: 0 0, 8px 8px, 0 0;
+  }
+
+  /* Cream order slip with subtle ruled paper lines */
+  .slip-paper {
+    background-color: #faf3e3;
+    background-image: repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 23px,
+      rgba(138, 101, 72, 0.14) 23px,
+      rgba(138, 101, 72, 0.14) 24px
+    );
+  }
+
+  /* Tiny awning checkerboard trim */
+  .awning-trim {
+    background-image: repeating-linear-gradient(
+      90deg,
+      #8e3226 0px,
+      #8e3226 16px,
+      #f6ebd4 16px,
+      #f6ebd4 32px
+    );
+  }
+
+  /* Retro chunky card / panel shadow (in components layer so Tailwind border utilities can override colors) */
+  .retro-panel {
+    border: 2px solid #4a2e1b;
+    box-shadow: 0 4px 0 #2b180e;
+  }
+
+  .retro-card {
+    border: 2px solid #6a4429;
+    box-shadow: 0 2px 0 #3f2515;
+  }
+
+  .retro-btn {
+    border: 2px solid #3f2515;
+    box-shadow: 0 2px 0 #24150c;
+    transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease;
+  }
+
+  .retro-btn:hover:not(:disabled) {
+    filter: brightness(1.04);
+  }
+
+  .retro-btn:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 #24150c;
+  }
+
+  /* Gentle wiggle for urgent queue card */
+  .animate-urgent-wiggle {
+    animation: urgentWiggle 0.45s ease-in-out infinite;
+  }
+
+  /* Subtle stamp pop for rank badge */
+  .animate-stamp-pop {
+    animation: stampPop 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  /* Slide-in feedback toast */
+  .animate-toast-slide {
+    animation: toastSlide 160ms ease-out forwards;
+  }
+}
+
+@keyframes urgentWiggle {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1.5px);
+  }
+  75% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes stampPop {
+  0% {
+    transform: scale(1.25) rotate(-6deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(0.95) rotate(-6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-6deg);
+    opacity: 1;
+  }
+}
+
+@keyframes toastSlide {
+  0% {
+    transform: translateY(-8px) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
   }
 }
