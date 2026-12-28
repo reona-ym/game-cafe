@@ -16,10 +16,10 @@ interface ResultModalProps {
 }
 
 const RANK_STYLE: Record<'S' | 'A' | 'B' | 'C', string> = {
-  S: 'bg-amber-500 text-white border-amber-600',
-  A: 'bg-blue-600 text-white border-blue-700',
-  B: 'bg-emerald-600 text-white border-emerald-700',
-  C: 'bg-slate-700 text-white border-slate-800',
+  S: 'bg-[#D99126] text-[#FFF9EB] border-[#7A4B0C]',
+  A: 'bg-[#1F7A8C] text-[#FAF3E3] border-[#0F4C5C]',
+  B: 'bg-[#3F6F46] text-[#FAF3E3] border-[#1E3B23]',
+  C: 'bg-[#6A4A33] text-[#FAF3E3] border-[#3B2416]',
 };
 
 export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProps) {
@@ -38,44 +38,46 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-[#1F120A]/65 flex items-center justify-center p-3">
+      <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden">
+        <div className="shrink-0 h-3.5 awning-trim border-b-2 border-[#3B2416]" />
+
         {/* Header */}
-        <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="shrink-0 px-4 py-2.5 bg-[#EAD6B0] border-b-2 border-[#6A4429] flex items-center justify-between gap-2">
           <div className="flex items-baseline gap-2 min-w-0">
-            <h2 className="text-base font-bold text-slate-900 whitespace-nowrap">
-              本日の営業リザルト
+            <h2 className="text-base font-bold font-pixel text-[#2B1B12] whitespace-nowrap">
+              本日の営業日報
             </h2>
-            <span className="text-xs font-mono-num text-slate-500 whitespace-nowrap">
+            <span className="text-xs font-mono-num text-[#6A4A33] whitespace-nowrap">
               10:00〜20:00
             </span>
           </div>
           {isNewBest && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 whitespace-nowrap">
-              <Trophy className="w-3.5 h-3.5" />
-              ベスト更新
+            <span className="inline-flex items-center gap-1 text-xs font-bold font-pixel text-[#8E3226] bg-[#FCE8E3] border border-[#B83B2A] px-2 py-0.5 rounded whitespace-nowrap">
+              <Trophy className="w-3.5 h-3.5 text-[#C98A28]" />
+              ベスト更新！
             </span>
           )}
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 slip-paper">
           {/* Primary Score Row */}
-          <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200">
+          <div className="flex items-center justify-between gap-4 pb-3 border-b-2 border-dashed border-[#8A6548]">
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-500">最終スコア（売上 − ペナルティ）</div>
-              <div className="text-3xl font-bold font-mono-num tracking-tight text-slate-900">
+              <div className="text-[11px] font-bold text-[#6A4A33]">最終スコア（売上 − 減点）</div>
+              <div className="text-3xl font-bold font-mono-num tracking-tight text-[#2B1B12]">
                 {formatYen(finalScore)}
               </div>
-              <div className="text-xs font-mono-num text-slate-600 mt-0.5 flex flex-wrap items-baseline gap-x-2">
+              <div className="text-xs font-mono-num font-bold text-[#5C3D28] mt-0.5 flex flex-wrap items-baseline gap-x-2">
                 <span>売上 {formatYen(stats.revenue)}</span>
-                <span aria-hidden="true" className="text-slate-300">
+                <span aria-hidden="true" className="text-[#9C7A58]">
                   ·
                 </span>
-                <span className={stats.penaltyPoints > 0 ? 'text-red-600 font-semibold' : ''}>
+                <span className={stats.penaltyPoints > 0 ? 'text-[#B83B2A]' : ''}>
                   減点 {stats.penaltyPoints}pt（{formatYen(-stats.penaltiesYen)}）
                 </span>
-                <span aria-hidden="true" className="text-slate-300">
+                <span aria-hidden="true" className="text-[#9C7A58]">
                   ·
                 </span>
                 <span>自己ベスト {formatYen(best.finalScore)}</span>
@@ -83,42 +85,42 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
             </div>
 
             <div
-              className={`shrink-0 w-14 h-14 rounded-xl border-2 flex flex-col items-center justify-center ${RANK_STYLE[rank]}`}
+              className={`shrink-0 w-16 h-16 rounded-xl border-[3px] shadow-[0_3px_0_rgba(36,21,12,0.3)] flex flex-col items-center justify-center animate-stamp-pop ${RANK_STYLE[rank]}`}
             >
-              <span className="text-[9px] font-semibold leading-none opacity-85">評価</span>
-              <span className="text-2xl font-bold leading-tight font-mono-num">{rank}</span>
+              <span className="text-[9px] font-bold leading-none opacity-90">評価</span>
+              <span className="text-3xl font-bold leading-tight font-pixel">{rank}</span>
             </div>
           </div>
 
           {/* 2-Column Breakdown */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {/* Service & Occupancy Breakdown */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="flex items-baseline justify-between border-b border-slate-200 pb-1.5">
-                <span className="font-bold text-slate-900">稼働率・接客実績</span>
-                <span className="text-base font-bold font-mono-num text-slate-900">
+            <div className="bg-[#FFFDF6] border-2 border-[#7A5233] rounded-xl p-3 space-y-2 shadow-[0_2px_0_rgba(74,46,27,0.2)]">
+              <div className="flex items-baseline justify-between border-b border-dashed border-[#B09070] pb-1.5">
+                <span className="font-bold font-pixel text-[#2B1B12]">稼働率・接客実績</span>
+                <span className="text-base font-bold font-mono-num text-[#3F6F46]">
                   {occupancy.toFixed(1)}%
                 </span>
               </div>
-              <div className="space-y-1 text-slate-700 font-mono-num">
+              <div className="space-y-1 text-[#3B2416] font-mono-num">
                 <div className="flex justify-between">
-                  <span className="font-sans">店内案内</span>
-                  <span className="font-semibold">
+                  <span className="font-sans font-bold">店内案内</span>
+                  <span className="font-bold">
                     {stats.dineInServedParties}組（{stats.dineInServedPeople}人）
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="font-sans">持ち帰り</span>
-                  <span className="font-semibold">
+                  <span className="font-sans font-bold">持ち帰り</span>
+                  <span className="font-bold">
                     {stats.takeoutServedParties}組（{stats.takeoutServedPeople}人）
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="font-sans">満席お断り（適正）</span>
-                  <span className="font-semibold">{stats.justifiedRefusals}組</span>
+                  <span className="font-sans font-bold">満席お断り（適正）</span>
+                  <span className="font-bold">{stats.justifiedRefusals}組</span>
                 </div>
-                <div className="flex justify-between text-slate-500">
-                  <span className="font-sans">待ち離脱（機会損失）</span>
+                <div className="flex justify-between text-[#7A5A42]">
+                  <span className="font-sans font-bold">待ち離脱（機会損失）</span>
                   <span>
                     {stats.lostParties}組 / {formatYen(stats.lostRevenue)}
                   </span>
@@ -127,10 +129,10 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
             </div>
 
             {/* 6-Category Penalty Breakdown */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="flex items-baseline justify-between border-b border-slate-200 pb-1.5">
-                <span className="font-bold text-slate-900">ペナルティ内訳</span>
-                <span className="text-[11px] font-mono-num text-slate-500">
+            <div className="bg-[#FFFDF6] border-2 border-[#7A5233] rounded-xl p-3 space-y-2 shadow-[0_2px_0_rgba(74,46,27,0.2)]">
+              <div className="flex items-baseline justify-between border-b border-dashed border-[#B09070] pb-1.5">
+                <span className="font-bold font-pixel text-[#2B1B12]">ペナルティ内訳</span>
+                <span className="text-[11px] font-mono-num text-[#6A4A33]">
                   1pt = {formatYen(-PENALTY_YEN_PER_POINT)}
                 </span>
               </div>
@@ -139,10 +141,10 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
                   <div
                     key={row.label}
                     className={`flex justify-between ${
-                      row.pts > 0 ? 'text-red-700 font-semibold' : 'text-slate-500'
+                      row.pts > 0 ? 'text-[#B83B2A] font-bold' : 'text-[#7A5A42]'
                     }`}
                   >
-                    <span className="font-sans">{row.label}</span>
+                    <span className="font-sans font-bold">{row.label}</span>
                     <span>
                       {row.pts}pt（{formatYen(-row.pts * PENALTY_YEN_PER_POINT)}）
                     </span>
@@ -154,11 +156,11 @@ export function ResultModal({ state, best, isNewBest, onRetry }: ResultModalProp
         </div>
 
         {/* Footer */}
-        <div className="shrink-0 px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-end gap-2">
+        <div className="shrink-0 px-4 py-2.5 border-t-2 border-[#24150C] wood-bar flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onRetry}
-            className="px-5 py-2 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 active:scale-[0.98] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="px-5 py-2 text-xs font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             もう1日チャレンジ

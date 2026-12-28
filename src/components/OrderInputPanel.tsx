@@ -13,6 +13,12 @@ import {
 import { ActiveOrderSession } from '../types/simulation';
 import { formatGameTime, partyLabel } from '../engine/simulationEngine';
 import { playTap } from '../audio/sfx';
+import {
+  PixelDrinkIcon,
+  PixelOptionIcon,
+  PixelSideIcon,
+  PixelTakeoutBag,
+} from './PixelIcons';
 
 interface OrderInputPanelProps {
   session: ActiveOrderSession;
@@ -129,40 +135,43 @@ export function OrderInputPanel({
     0;
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#F6F7F9] text-slate-900 select-none">
+    <div className="h-full w-full flex flex-col cafe-wall-bg text-[#2B1B12] select-none">
       {/* Compact Sub-header */}
-      <div className="shrink-0 h-9 bg-white border-b border-slate-200 px-3 flex items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <span className="text-xs font-bold text-slate-900 whitespace-nowrap">
+      <div className="shrink-0 h-9 wood-bar border-b-2 border-[#24150C] px-3 flex items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] text-[#FAF3E3]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-bold font-pixel text-[#FAF3E3] whitespace-nowrap">
             {partyLabel(customer.partySize)} → {destinationLabel}
           </span>
           <span
-            className={`text-[11px] font-bold whitespace-nowrap ${
-              isTakeout ? 'text-orange-700' : 'text-emerald-700'
+            className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
+              isTakeout
+                ? 'bg-[#FDE6C4] border-[#B86320] text-[#7D3A08]'
+                : 'bg-[#DCECE0] border-[#3F6F46] text-[#274B2C]'
             }`}
           >
+            {isTakeout && <PixelTakeoutBag className="w-2.5 h-2.5" />}
             {isTakeout ? '持ち帰り希望' : '店内利用'}
           </span>
-          <span aria-hidden="true" className="text-slate-300 text-xs">
+          <span aria-hidden="true" className="text-[#8C6543] text-xs">
             ·
           </span>
-          <span className="text-[11px] font-mono-num text-slate-500 whitespace-nowrap">
+          <span className="text-[11px] font-mono-num text-[#E5CFA9] whitespace-nowrap">
             {formatGameTime(customer.arrivedAtMinute)} 受付
           </span>
         </div>
 
-        <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap hidden sm:inline">
+        <span className="text-[11px] font-bold text-[#E5CFA9] whitespace-nowrap hidden sm:inline">
           ボタンで加算 · 各段右端で0リセット
         </span>
       </div>
 
       {/* Main 2-column Workspace */}
       <div className="flex-1 min-h-0 grid grid-cols-12 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        {/* Left: All Party Members' Order Sentences */}
-        <section className="col-span-5 min-h-0 border-r border-slate-200 bg-white flex flex-col">
-          <div className="shrink-0 px-3 py-1.5 border-b border-slate-100 flex items-baseline justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900">注文内容</span>
-            <span className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">
+        {/* Left: All Party Members' Order Sentences (Retro Slip Paper) */}
+        <section className="col-span-5 min-h-0 border-r-[3px] border-[#3B2416] slip-paper flex flex-col">
+          <div className="shrink-0 px-3 py-1.5 border-b-2 border-[#7A5233] bg-[#EAD6B0] flex items-baseline justify-between gap-2">
+            <span className="text-xs font-bold font-pixel text-[#2B1B12]">注文伝票</span>
+            <span className="text-[10px] font-bold text-[#6A4A33] whitespace-nowrap">
               全員分まとめて入力
             </span>
           </div>
@@ -171,9 +180,9 @@ export function OrderInputPanel({
             {customer.memberOrders.map((order, idx) => (
               <div
                 key={order.memberIndex}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs leading-snug text-slate-900"
+                className="rounded-lg border-2 border-[#7A5233] bg-[#FFFDF6] px-2.5 py-2 text-xs font-bold leading-snug text-[#2B1B12] shadow-[0_2px_0_rgba(74,46,27,0.22)]"
               >
-                <span className="font-bold text-slate-700 mr-1">
+                <span className="font-pixel text-[#8E3226] mr-1">
                   {CIRCLE_NUMBERS[idx] ?? `${idx + 1}.`}
                 </span>
                 <span>「{order.sentence}」</span>
@@ -185,31 +194,31 @@ export function OrderInputPanel({
         {/* Right: Framed Drink+Size Set + Separate Option Row + Side Row */}
         <section className="col-span-7 min-h-0 flex flex-col p-2 gap-1.5 overflow-y-auto">
           {/* Paired Set Frame: Row 1 (Drinks) + Row 2 (Sizes) */}
-          <div className="flex-[2] min-h-0 rounded-xl border-2 border-slate-400/80 bg-white p-1.5 flex flex-col gap-1">
-            <div className="text-[10px] font-bold text-slate-600 px-0.5 flex items-baseline justify-between">
+          <div className="flex-[2] min-h-0 rounded-xl bg-[#EFE0C2] retro-panel p-1.5 flex flex-col gap-1">
+            <div className="text-[10px] font-bold text-[#4A2E1B] px-0.5 flex items-baseline justify-between">
               <span>ドリンク・サイズ（セット）</span>
-              <span className="text-blue-700 font-semibold whitespace-nowrap">
+              <span className="text-[#145866] font-bold font-pixel whitespace-nowrap">
                 選択中：{activeDrinkInfo.shortName}
               </span>
             </div>
 
             {/* Row 1: 4 Drinks */}
             <div
-              className={`flex-1 min-h-0 rounded-lg p-1 flex flex-col gap-0.5 transition-colors border ${
+              className={`flex-1 min-h-0 rounded-lg p-1 flex flex-col gap-0.5 transition-colors border-2 ${
                 isDrinkRowGuided
-                  ? 'bg-orange-100/90 border-orange-300'
+                  ? 'bg-[#FCE3BC] border-[#D97724]'
                   : 'bg-transparent border-transparent'
               }`}
             >
               <div className="text-[10px] font-bold px-0.5 flex items-baseline justify-between leading-none">
-                <span className={isDrinkRowGuided ? 'text-orange-900' : 'text-slate-500'}>
+                <span className={isDrinkRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                   1. ドリンク
                 </span>
                 {isDrinkRowGuided && (
-                  <span className="text-orange-800 font-bold">次ここ</span>
+                  <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
                 )}
               </div>
-              <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
+              <div className="flex-1 min-h-[42px] grid grid-cols-4 gap-1.5">
                 {MENU_DRINKS.map((drink) => {
                   const isSelected = selectedDrink === drink.id;
                   const summary = getDrinkSizeSummary(input.drinkSizes[drink.id]);
@@ -219,24 +228,25 @@ export function OrderInputPanel({
                       key={drink.id}
                       type="button"
                       onClick={() => handleSelectDrink(drink.id)}
-                      className={`rounded-lg border-2 px-1 py-0.5 flex flex-col items-center justify-center leading-tight transition-all active:scale-[0.97] cursor-pointer ${
+                      className={`rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-tight retro-btn cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-600 border-blue-700 text-white shadow-xs'
+                          ? 'bg-[#1F7A8C] border-[#0F4C5C] text-[#FAF3E3]'
                           : hasAny
-                            ? 'bg-blue-50 border-blue-300 text-blue-900 hover:border-blue-500'
-                            : 'bg-white border-slate-300 text-slate-800 hover:border-slate-500'
+                            ? 'bg-[#D7F0F2] border-[#1F7A8C] text-[#0F4C5C]'
+                            : 'bg-[#FAF3E3] text-[#2B1B12]'
                       }`}
                     >
-                      <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                      <PixelDrinkIcon drinkId={drink.id} className="w-5 h-5" />
+                      <span className="text-[10px] sm:text-[11px] font-bold whitespace-nowrap">
                         {drink.shortName}
                       </span>
                       <span
                         className={`text-[10px] font-mono-num font-bold min-h-[12px] ${
                           isSelected
-                            ? 'text-blue-100'
+                            ? 'text-[#D7F0F2]'
                             : hasAny
-                              ? 'text-blue-700'
-                              : 'text-slate-400'
+                              ? 'text-[#145866]'
+                              : 'text-[#9C7A58]'
                         }`}
                       >
                         {summary || '—'}
@@ -249,18 +259,18 @@ export function OrderInputPanel({
 
             {/* Row 2: 3 Sizes + Right-Side Row Reset */}
             <div
-              className={`flex-1 min-h-0 rounded-lg p-1 flex flex-col gap-0.5 transition-colors border ${
+              className={`flex-1 min-h-0 rounded-lg p-1 flex flex-col gap-0.5 transition-colors border-2 ${
                 isSizeRowGuided
-                  ? 'bg-orange-100/90 border-orange-300'
+                  ? 'bg-[#FCE3BC] border-[#D97724]'
                   : 'bg-transparent border-transparent'
               }`}
             >
               <div className="text-[10px] font-bold px-0.5 flex items-baseline justify-between leading-none">
-                <span className={isSizeRowGuided ? 'text-orange-900' : 'text-slate-500'}>
+                <span className={isSizeRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                   2. サイズ（{activeDrinkInfo.shortName}）
                 </span>
                 {isSizeRowGuided && (
-                  <span className="text-orange-800 font-bold">次ここ</span>
+                  <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
                 )}
               </div>
               <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
@@ -272,15 +282,15 @@ export function OrderInputPanel({
                       key={size.id}
                       type="button"
                       onClick={() => handleAddSize(size.id)}
-                      className={`rounded-lg border-2 px-1.5 py-0.5 flex items-center justify-center gap-1 transition-all active:scale-[0.97] cursor-pointer ${
+                      className={`rounded-lg px-1.5 py-0.5 flex items-center justify-center gap-1 retro-btn cursor-pointer ${
                         active
-                          ? 'bg-slate-900 border-slate-900 text-white'
-                          : 'bg-white border-slate-300 text-slate-800 hover:border-slate-500'
+                          ? 'bg-[#4A2E1B] border-[#24150C] text-[#FAF3E3]'
+                          : 'bg-[#FAF3E3] text-[#2B1B12]'
                       }`}
                     >
-                      <span className="text-sm font-bold">{size.name}</span>
+                      <span className="text-sm font-bold font-pixel">{size.name}</span>
                       {active && (
-                        <span className="text-xs font-mono-num font-bold text-amber-300">
+                        <span className="text-xs font-mono-num font-bold text-[#F8DA8A]">
                           ×{count}
                         </span>
                       )}
@@ -290,10 +300,10 @@ export function OrderInputPanel({
                 <button
                   type="button"
                   onClick={handleResetSizesForActiveDrink}
-                  className={`rounded-lg border px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all active:scale-[0.97] cursor-pointer ${
+                  className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn cursor-pointer ${
                     activeDrinkHasSizes
-                      ? 'bg-slate-100 border-slate-400 text-slate-800 hover:bg-slate-200'
-                      : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'
+                      ? 'bg-[#E8D2AB] text-[#2B1B12]'
+                      : 'bg-[#DFCEAE] text-[#8A6B4A]'
                   }`}
                 >
                   <RotateCcw className="w-3 h-3 shrink-0" />
@@ -305,18 +315,16 @@ export function OrderInputPanel({
 
           {/* Row 3: 3 Options (Separate from Drink+Size frame) + Right-Side Row Reset */}
           <div
-            className={`flex-1 min-h-0 rounded-xl border p-1.5 flex flex-col justify-center gap-0.5 transition-colors ${
-              isOptionRowGuided
-                ? 'bg-orange-100/90 border-orange-300'
-                : 'bg-white border-slate-200'
+            className={`flex-1 min-h-0 rounded-xl retro-panel p-1.5 flex flex-col justify-center gap-0.5 transition-colors ${
+              isOptionRowGuided ? 'bg-[#FCE3BC] border-[#D97724]' : 'bg-[#EFE0C2]'
             }`}
           >
             <div className="text-[10px] font-bold px-0.5 flex items-baseline justify-between leading-none">
-              <span className={isOptionRowGuided ? 'text-orange-900' : 'text-slate-500'}>
+              <span className={isOptionRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                 3. オプション（全員合計）
               </span>
               {isOptionRowGuided && (
-                <span className="text-orange-800 font-bold">次ここ</span>
+                <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
               )}
             </div>
             <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
@@ -328,15 +336,18 @@ export function OrderInputPanel({
                     key={opt.id}
                     type="button"
                     onClick={() => handleAddOption(opt.id)}
-                    className={`rounded-lg border-2 px-1 py-0.5 flex items-center justify-center gap-1 transition-all active:scale-[0.97] cursor-pointer ${
+                    className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 retro-btn cursor-pointer ${
                       active
-                        ? 'bg-amber-600 border-amber-700 text-white'
-                        : 'bg-white border-slate-300 text-slate-800 hover:border-slate-500'
+                        ? 'bg-[#C97622] border-[#6E3B0C] text-[#FAF3E3]'
+                        : 'bg-[#FAF3E3] text-[#2B1B12]'
                     }`}
                   >
-                    <span className="text-xs sm:text-sm font-bold whitespace-nowrap">{opt.name}</span>
+                    <PixelOptionIcon optionId={opt.id} className="w-4 h-4 shrink-0" />
+                    <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap">
+                      {opt.name}
+                    </span>
                     {active && (
-                      <span className="text-xs font-mono-num font-bold text-amber-100">
+                      <span className="text-xs font-mono-num font-bold text-[#FFF3D1]">
                         ×{count}
                       </span>
                     )}
@@ -346,10 +357,10 @@ export function OrderInputPanel({
               <button
                 type="button"
                 onClick={handleResetOptions}
-                className={`rounded-lg border px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all active:scale-[0.97] cursor-pointer ${
+                className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn cursor-pointer ${
                   totals.options > 0
-                    ? 'bg-slate-100 border-slate-400 text-slate-800 hover:bg-slate-200'
-                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                    ? 'bg-[#E8D2AB] text-[#2B1B12]'
+                    : 'bg-[#DFCEAE] text-[#8A6B4A]'
                 }`}
               >
                 <RotateCcw className="w-3 h-3 shrink-0" />
@@ -360,18 +371,16 @@ export function OrderInputPanel({
 
           {/* Row 4: 3 Sides (Separate from Drink+Size frame) + Right-Side Row Reset */}
           <div
-            className={`flex-1 min-h-0 rounded-xl border p-1.5 flex flex-col justify-center gap-0.5 transition-colors ${
-              isSideRowGuided
-                ? 'bg-orange-100/90 border-orange-300'
-                : 'bg-white border-slate-200'
+            className={`flex-1 min-h-0 rounded-xl retro-panel p-1.5 flex flex-col justify-center gap-0.5 transition-colors ${
+              isSideRowGuided ? 'bg-[#FCE3BC] border-[#D97724]' : 'bg-[#EFE0C2]'
             }`}
           >
             <div className="text-[10px] font-bold px-0.5 flex items-baseline justify-between leading-none">
-              <span className={isSideRowGuided ? 'text-orange-900' : 'text-slate-500'}>
+              <span className={isSideRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                 4. 軽食（全員合計）
               </span>
               {isSideRowGuided && (
-                <span className="text-orange-800 font-bold">次ここ</span>
+                <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
               )}
             </div>
             <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
@@ -383,17 +392,20 @@ export function OrderInputPanel({
                     key={side.id}
                     type="button"
                     onClick={() => handleAddSide(side.id)}
-                    className={`rounded-lg border-2 px-1 py-0.5 flex items-center justify-center gap-1 transition-all active:scale-[0.97] cursor-pointer ${
+                    className={`rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-tight retro-btn cursor-pointer ${
                       active
-                        ? 'bg-emerald-700 border-emerald-800 text-white'
-                        : 'bg-white border-slate-300 text-slate-800 hover:border-slate-500'
+                        ? 'bg-[#3F6F46] border-[#1E3B23] text-[#FAF3E3]'
+                        : 'bg-[#FAF3E3] text-[#2B1B12]'
                     }`}
                   >
-                    <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap">
-                      {side.shortName}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <PixelSideIcon sideId={side.id} className="w-4 h-4 shrink-0" />
+                      <span className="text-[10px] sm:text-[11px] font-bold whitespace-nowrap">
+                        {side.shortName}
+                      </span>
+                    </div>
                     {active && (
-                      <span className="text-xs font-mono-num font-bold text-emerald-100">
+                      <span className="text-[10px] font-mono-num font-bold text-[#DCECE0]">
                         ×{count}
                       </span>
                     )}
@@ -403,10 +415,10 @@ export function OrderInputPanel({
               <button
                 type="button"
                 onClick={handleResetSides}
-                className={`rounded-lg border px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap transition-all active:scale-[0.97] cursor-pointer ${
+                className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn cursor-pointer ${
                   totals.sides > 0
-                    ? 'bg-slate-100 border-slate-400 text-slate-800 hover:bg-slate-200'
-                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                    ? 'bg-[#E8D2AB] text-[#2B1B12]'
+                    : 'bg-[#DFCEAE] text-[#8A6B4A]'
                 }`}
               >
                 <RotateCcw className="w-3 h-3 shrink-0" />
@@ -418,14 +430,14 @@ export function OrderInputPanel({
       </div>
 
       {/* Bottom Totals & Confirm Bar */}
-      <div className="shrink-0 h-11 bg-white border-t border-slate-200 px-3 flex items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)]">
-        <div className="flex items-baseline gap-2 min-w-0 text-xs font-mono-num font-semibold text-slate-700">
+      <div className="shrink-0 h-11 wood-bar border-t-2 border-[#24150C] px-3 flex items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] text-[#FAF3E3]">
+        <div className="flex items-baseline gap-2 min-w-0 text-xs font-mono-num font-bold text-[#F3DFBC]">
           <span className="whitespace-nowrap">ドリンク {totals.drinks}杯</span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="text-[#8C6543]">
             ·
           </span>
           <span className="whitespace-nowrap">OP {totals.options}</span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="text-[#8C6543]">
             ·
           </span>
           <span className="whitespace-nowrap">軽食 {totals.sides}</span>
@@ -435,7 +447,7 @@ export function OrderInputPanel({
           <button
             type="button"
             onClick={handleResetAll}
-            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            className="px-3 py-1.5 text-xs font-bold text-[#2B1B12] bg-[#F2DFBC] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             全リセット
@@ -443,10 +455,10 @@ export function OrderInputPanel({
           <button
             type="button"
             onClick={onConfirm}
-            className="px-5 py-1.5 text-xs font-bold text-white bg-slate-900 border border-slate-900 rounded-md hover:bg-slate-800 active:scale-[0.98] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="px-5 py-1.5 text-xs font-bold font-pixel text-[#FAF3E3] bg-[#3F6F46] rounded-md retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
-            確定
+            確定！
           </button>
         </div>
       </div>

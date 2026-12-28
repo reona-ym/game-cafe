@@ -35,6 +35,7 @@ import {
 } from './types/simulation';
 import { OrderInputPanel } from './components/OrderInputPanel';
 import { ResultModal } from './components/ResultModal';
+import { PixelCafeLogo, PixelCustomerIcon, PixelTakeoutBag } from './components/PixelIcons';
 import {
   getSfxMuted,
   playClosingBell,
@@ -337,42 +338,43 @@ export default function App() {
       : null;
 
   return (
-    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#F6F7F9] text-slate-900 select-none">
-      {/* Compact Single-Row Header Bar (40px, Pixel 9a landscape friendly) */}
-      <header className="relative shrink-0 h-10 bg-white border-b border-slate-200 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 overflow-x-auto">
-        <div className="flex items-baseline gap-1.5 shrink-0">
-          <h1 className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            カフェ経営
+    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#2B1A10] text-[#2B1B12] select-none">
+      {/* Compact Single-Row Retro Wood Header Bar (40px, Pixel 9a landscape friendly) */}
+      <header className="relative shrink-0 h-10 wood-bar border-b-2 border-[#24150C] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 overflow-x-auto text-[#FAF3E3]">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <PixelCafeLogo className="w-5 h-5 shrink-0" />
+          <h1 className="text-sm font-bold font-pixel tracking-wide text-[#FAF3E3] whitespace-nowrap">
+            純喫茶ワーク
           </h1>
-          <span className="text-[11px] font-mono-num text-slate-400 whitespace-nowrap">
+          <span className="text-[11px] font-mono-num text-[#D6BA96] whitespace-nowrap">
             v{APP_VERSION}
           </span>
         </div>
 
         <div className="flex items-baseline gap-2 shrink-0 text-xs">
-          <span className="text-sm font-bold font-mono-num text-slate-900 whitespace-nowrap">
+          <span className="text-sm font-bold font-mono-num text-[#FAF3E3] whitespace-nowrap">
             {formatGameTime(hud.currentMinute)}
-            <span className="text-[11px] font-medium text-slate-400 ml-0.5">/20:00</span>
+            <span className="text-[11px] font-medium text-[#CBB08D] ml-0.5">/20:00</span>
           </span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="text-[#8C6543]">
             ·
           </span>
-          <span className="font-semibold text-slate-700 whitespace-nowrap">{period.label}</span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span className="font-bold text-[#F3DFBC] whitespace-nowrap">{period.label}</span>
+          <span aria-hidden="true" className="text-[#8C6543]">
             ·
           </span>
-          <span className="font-mono-num font-bold text-slate-900 whitespace-nowrap">
+          <span className="font-mono-num font-bold text-[#F8DA8A] whitespace-nowrap">
             売上 {formatYen(hud.revenue)}
           </span>
-          <span aria-hidden="true" className="text-slate-300">
+          <span aria-hidden="true" className="text-[#8C6543]">
             ·
           </span>
           <span
-            className={`font-mono-num font-semibold whitespace-nowrap ${
-              hud.penaltyPoints > 0 ? 'text-red-600' : 'text-slate-500'
+            className={`font-mono-num font-bold whitespace-nowrap ${
+              hud.penaltyPoints > 0 ? 'text-[#FF9E8A]' : 'text-[#CBB08D]'
             }`}
           >
-            ペナルティ {hud.penaltyPoints}pt
+            減点 {hud.penaltyPoints}pt
           </span>
         </div>
 
@@ -381,7 +383,7 @@ export default function App() {
             type="button"
             onClick={handleToggleMute}
             aria-label={isMuted ? '音をオンにする' : '音をオフにする'}
-            className="p-1.5 text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+            className="p-1.5 text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn cursor-pointer"
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
           </button>
@@ -390,10 +392,10 @@ export default function App() {
             <button
               type="button"
               onClick={handleTogglePause}
-              className={`px-2 py-1 text-xs font-semibold rounded-md border inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+              className={`px-2 py-1 text-xs font-bold rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                 isPaused
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-[#D97724] text-[#FAF3E3]'
+                  : 'bg-[#FAF3E3] text-[#2B1B12]'
               }`}
             >
               {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
@@ -405,17 +407,17 @@ export default function App() {
             type="button"
             onClick={handleStartGame}
             aria-label="最初からやり直す"
-            className="px-2 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            className="px-2 py-1 text-xs font-bold text-[#2B1B12] bg-[#F2DFBC] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">リトライ</span>
           </button>
         </div>
 
-        {/* Hairline progress line */}
-        <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-[2px] bg-slate-100">
+        {/* Brass progress line */}
+        <div className="pointer-events-none absolute left-0 right-0 bottom-0 h-[3px] bg-[#24150C]">
           <div
-            className="h-full bg-slate-900 transition-[width] duration-150"
+            className="h-full bg-[#D4A34C] transition-[width] duration-150"
             style={{ width: `${dayProgressPct}%` }}
           />
         </div>
@@ -425,19 +427,19 @@ export default function App() {
       <main className="flex-1 min-h-0 relative overflow-hidden">
         {/* Floor Screen: Left Waiting Queue + Right Interactive Canvas */}
         <div className="h-full w-full flex min-h-0">
-          {/* Left Waiting Queue Column */}
-          <aside className="w-[210px] sm:w-[228px] shrink-0 bg-[#ECEFF4] border-r border-slate-300 flex flex-col min-h-0 pl-[env(safe-area-inset-left)]">
-            <div className="px-2.5 py-1.5 border-b border-slate-300/80 flex items-baseline justify-between shrink-0 bg-white/60">
-              <span className="text-xs font-bold text-slate-900">待ち行列</span>
-              <span className="text-[11px] font-mono-num font-semibold text-slate-600">
+          {/* Left Waiting Queue Column (Warm corkboard & order slips) */}
+          <aside className="w-[210px] sm:w-[228px] shrink-0 queue-wood-bg border-r-[3px] border-[#3B2416] flex flex-col min-h-0 pl-[env(safe-area-inset-left)]">
+            <div className="px-2.5 py-1.5 border-b-2 border-[#4A2E1B] flex items-center justify-between shrink-0 bg-[#4A2E1B] text-[#FAF3E3]">
+              <span className="text-xs font-bold font-pixel tracking-wide">待ち行列</span>
+              <span className="text-[11px] font-mono-num font-bold text-[#F8DA8A]">
                 {hud.waitingQueue.length}組
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
               {hud.waitingQueue.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-center text-[11px] text-slate-500 px-2">
-                  次のお客さまがまもなく来店します
+                <div className="h-full flex items-center justify-center text-center text-xs font-bold text-[#4A2E1B] bg-[#FAF3E3]/65 border-2 border-dashed border-[#6A4429] rounded-lg px-3">
+                  まもなく次のお客さまが来店します
                 </div>
               ) : (
                 hud.waitingQueue.map((cust) => {
@@ -455,60 +457,84 @@ export default function App() {
                       type="button"
                       disabled={!interactive}
                       onClick={() => handleToggleQueueCustomer(cust.id)}
-                      className={`w-full text-left p-2 rounded-lg border-2 transition-all ${
+                      className={`w-full text-left p-2 rounded-lg transition-all retro-card ${
                         isSelected
-                          ? 'bg-blue-50 border-blue-600 shadow-xs cursor-pointer'
+                          ? 'bg-[#D7F0F2] border-[#145866] translate-x-[2px] cursor-pointer'
                           : interactive
                             ? isUrgent
-                              ? 'bg-red-50 border-red-400 hover:border-blue-500 active:scale-[0.98] cursor-pointer'
-                              : 'bg-white border-slate-300 hover:border-blue-500 active:scale-[0.98] cursor-pointer'
-                            : 'bg-white/60 border-slate-200 opacity-70 cursor-default'
+                              ? 'bg-[#FCE8E3] border-[#B83B2A] animate-urgent-wiggle cursor-pointer'
+                              : 'bg-[#FAF3E3] border-[#5A3822] hover:bg-[#FFF9EC] active:translate-y-[1px] cursor-pointer'
+                            : 'bg-[#FAF3E3]/70 border-[#6A4429] opacity-75 cursor-default'
                       }`}
                     >
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span
-                          className={`text-xs font-bold ${
-                            isSelected ? 'text-blue-900' : 'text-slate-900'
-                          }`}
-                        >
-                          {partyLabel(cust.partySize)}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold ${
-                            cust.serviceType === 'takeout'
-                              ? 'text-orange-700'
-                              : 'text-emerald-700'
-                          }`}
-                        >
-                          {cust.serviceType === 'takeout' ? '持帰' : '店内'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1 mt-1">
-                        <span
-                          className={`text-[10px] ${
-                            isSelected ? 'text-blue-700 font-semibold' : 'text-slate-500'
-                          }`}
-                        >
-                          {isSelected ? '選択中（再タップで解除）' : 'タップで選択'}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono-num font-semibold ${
-                            isUrgent ? 'text-red-600' : 'text-slate-500'
-                          }`}
-                        >
-                          {Math.ceil(ratio * 100)}%
-                        </span>
-                      </div>
-
-                      <div className="mt-1 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                      <div className="flex items-center gap-2">
                         <div
-                          className={`h-full rounded-full ${
+                          className={`shrink-0 w-8 h-8 rounded-md border-2 flex items-center justify-center ${
+                            isSelected
+                              ? 'bg-[#BCE6EB] border-[#145866]'
+                              : isUrgent
+                                ? 'bg-[#F8D0C8] border-[#B83B2A]'
+                                : 'bg-[#EFE0C2] border-[#6A4429]'
+                          }`}
+                        >
+                          <PixelCustomerIcon
+                            partySize={cust.partySize}
+                            serviceType={cust.serviceType}
+                            urgent={isUrgent}
+                            className="w-6 h-6"
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span
+                              className={`text-xs font-bold font-pixel ${
+                                isSelected ? 'text-[#0F4C5C]' : 'text-[#2B1B12]'
+                              }`}
+                            >
+                              {partyLabel(cust.partySize)}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                cust.serviceType === 'takeout'
+                                  ? 'bg-[#FDE6C4] border-[#B86320] text-[#7D3A08]'
+                                  : 'bg-[#DCECE0] border-[#3F6F46] text-[#274B2C]'
+                              }`}
+                            >
+                              {cust.serviceType === 'takeout' && (
+                                <PixelTakeoutBag className="w-2.5 h-2.5" />
+                              )}
+                              {cust.serviceType === 'takeout' ? '持帰' : '店内'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1 mt-0.5">
+                            <span
+                              className={`text-[10px] font-bold truncate ${
+                                isSelected ? 'text-[#145866]' : 'text-[#6A4A33]'
+                              }`}
+                            >
+                              {isSelected ? '選択中（再タップ解除）' : 'タップで案内'}
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono-num font-bold ${
+                                isUrgent ? 'text-[#B83B2A]' : 'text-[#6A4A33]'
+                              }`}
+                            >
+                              {Math.ceil(ratio * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 h-2 w-full bg-[#E3D1B0] border border-[#4A2E1B] rounded-sm overflow-hidden">
+                        <div
+                          className={`h-full transition-[width] duration-150 ${
                             isUrgent
-                              ? 'bg-red-500'
+                              ? 'bg-[#C94432]'
                               : ratio < 0.55
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
+                                ? 'bg-[#D9822B]'
+                                : 'bg-[#4B8A56]'
                           }`}
                           style={{ width: `${ratio * 100}%` }}
                         />
@@ -521,28 +547,28 @@ export default function App() {
           </aside>
 
           {/* Right Interactive Floor Canvas + Bottom Selection Strip */}
-          <div className="flex-1 min-w-0 flex flex-col min-h-0 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+          <div className="flex-1 min-w-0 flex flex-col min-h-0 cafe-wall-bg pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
             <div
               ref={canvasWrapRef}
-              className="flex-1 min-h-0 flex items-center justify-center p-1"
+              className="flex-1 min-h-0 flex items-center justify-center p-1.5"
             >
               <canvas
                 ref={canvasRef}
                 onPointerDown={handleCanvasPointerDown}
-                className={`rounded-lg border border-slate-200 bg-white shadow-xs ${
+                className={`rounded-lg border-[3px] border-[#2B180E] shadow-[0_6px_0_rgba(24,12,6,0.45)] ${
                   selectedCustomer && !isPaused ? 'cursor-pointer' : 'cursor-default'
                 }`}
               />
             </div>
 
             {/* Selection Mode Action Strip */}
-            <div className="shrink-0 h-11 bg-white border-t border-slate-200 px-3 flex items-center justify-between gap-2">
+            <div className="shrink-0 h-11 wood-bar border-t-2 border-[#24150C] px-3 flex items-center justify-between gap-2 text-[#FAF3E3]">
               {selectedCustomer ? (
                 <>
                   <div className="flex items-baseline gap-2 min-w-0 text-xs">
-                    <span className="font-bold text-blue-800 whitespace-nowrap truncate">
-                      選択中：{partyLabel(selectedCustomer.partySize)}（
-                      {selectedCustomer.serviceType === 'takeout' ? '持帰' : '店内'}）→ 空席または持ち帰りをタップ
+                    <span className="font-bold font-pixel text-[#9EE8F0] whitespace-nowrap truncate">
+                      ▶ 選択中：{partyLabel(selectedCustomer.partySize)}（
+                      {selectedCustomer.serviceType === 'takeout' ? '持帰' : '店内'}）→ 空席か持ち帰りをタップ
                     </span>
                   </div>
 
@@ -550,7 +576,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleCancelQueueSelection}
-                      className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-bold text-[#2B1B12] bg-[#FAF3E3] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                       選択解除
@@ -558,15 +584,15 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleRefuseFull}
-                      className="px-2.5 py-1 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-md hover:bg-red-100 whitespace-nowrap cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-bold text-[#FAF3E3] bg-[#B83B2A] rounded-md retro-btn whitespace-nowrap cursor-pointer"
                     >
                       今満席で断る
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="text-xs text-slate-500 truncate">
-                  左の待ち行列から客をタップして選んでください（再タップで解除・先頭外はペナルティ）
+                <div className="text-xs font-bold text-[#EAD5B3] truncate">
+                  左の待ち行列からお客さまをタップしてください（再タップで解除・先頭外は減点）
                 </div>
               )}
             </div>
@@ -592,12 +618,12 @@ export default function App() {
             role="status"
           >
             <div
-              className={`px-3.5 py-1.5 rounded-lg border shadow-md text-xs font-bold whitespace-nowrap truncate ${
+              className={`px-4 py-1.5 rounded-lg border-2 shadow-[0_3px_0_#24150C] text-xs font-bold font-pixel whitespace-nowrap truncate animate-toast-slide ${
                 feedback.tone === 'success'
-                  ? 'bg-emerald-600 border-emerald-700 text-white'
+                  ? 'bg-[#3F6F46] border-[#1F3A23] text-[#FAF3E3]'
                   : feedback.tone === 'error'
-                    ? 'bg-red-600 border-red-700 text-white'
-                    : 'bg-slate-900 border-slate-800 text-white'
+                    ? 'bg-[#B83B2A] border-[#5E1B12] text-[#FAF3E3]'
+                    : 'bg-[#3B2416] border-[#D4A34C] text-[#FAF3E3]'
               }`}
             >
               {feedback.message}
@@ -607,67 +633,82 @@ export default function App() {
 
         {/* Pause Overlay */}
         {phase === 'PLAYING' && isPaused && (
-          <div className="absolute inset-0 z-30 bg-slate-900/40 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-xl shadow-xl px-6 py-5 text-center space-y-3">
-              <div className="text-base font-bold text-slate-900">一時停止中</div>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                className="px-5 py-2 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5" />
-                営業を再開する
-              </button>
+          <div className="absolute inset-0 z-30 bg-[#1F120A]/55 flex items-center justify-center p-4">
+            <div className="bg-[#FAF3E3] retro-panel rounded-xl overflow-hidden text-center w-64">
+              <div className="h-3 awning-trim border-b-2 border-[#3B2416]" />
+              <div className="px-6 py-5 space-y-3">
+                <div className="text-base font-bold font-pixel text-[#2B1B12]">ただいま準備中</div>
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  className="px-5 py-2 text-xs font-bold text-[#FAF3E3] bg-[#3F6F46] rounded-lg retro-btn inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  営業を再開する
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Title Screen Overlay */}
         {phase === 'TITLE' && (
-          <div className="absolute inset-0 z-30 bg-slate-900/45 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-xl font-bold text-slate-900">カフェ経営</h2>
-                  <span className="text-xs font-mono-num text-slate-500">
-                    v{APP_VERSION} · 1日勝負（約3分）
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 mt-1">
-                  10:00〜20:00 の1日をさばき、最終スコアと座席稼働率を競う接客ゲームです。
-                </p>
-              </div>
+          <div className="absolute inset-0 z-30 bg-[#1F120A]/60 flex items-center justify-center p-4">
+            <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-md overflow-hidden">
+              {/* Retro striped awning trim */}
+              <div className="h-4 awning-trim border-b-2 border-[#3B2416]" />
 
-              <ol className="text-xs text-slate-700 space-y-1.5 bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <li>1. 待機客を選ぶ（再タップで解除・案内可能な先頭以外は減点）</li>
-                <li>2. 青くなった空席または持ち帰りをタップして案内先を確定</li>
-                <li>3. 薄オレンジの順にボタンで加算入力（右端で段ごとに0リセット）</li>
-                <li className="text-slate-500 pt-0.5 border-t border-slate-200 mt-1">
-                  ※ ミスは1ptごとにリザルトで売上から {formatYen(PENALTY_YEN_PER_POINT)} 減点されます
-                </li>
-              </ol>
-
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="text-xs text-slate-600 font-mono-num">
-                  {bestRecord ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Trophy className="w-3.5 h-3.5 text-amber-600" />
-                      ベスト {formatYen(bestRecord.finalScore)} ·{' '}
-                      {bestRecord.occupancyPercent.toFixed(1)}% · {bestRecord.penaltyPoints}pt
-                    </span>
-                  ) : (
-                    <span>ベスト記録：まだなし</span>
-                  )}
+              <div className="p-5 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="shrink-0 w-12 h-12 rounded-xl bg-[#4A2E1B] border-2 border-[#2B180E] shadow-[0_2px_0_#24150C] flex items-center justify-center">
+                    <PixelCafeLogo className="w-9 h-9" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className="text-2xl font-bold font-pixel text-[#2B1B12] leading-tight">
+                        純喫茶ワーク
+                      </h2>
+                      <span className="text-[11px] font-mono-num text-[#6A4A33] whitespace-nowrap">
+                        v{APP_VERSION} · 約3分
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#5C3D28] mt-1">
+                      10:00〜20:00 の1日をさばき、売上と稼働率を競うレトロ喫茶ゲーム！
+                    </p>
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleStartGame}
-                  className="px-5 py-2.5 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 active:scale-[0.98] transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  営業スタート
-                </button>
+                <ol className="text-xs font-bold text-[#3B2416] space-y-1.5 slip-paper border-2 border-[#7A5233] rounded-lg p-3">
+                  <li>1. 待機客を選ぶ（再タップで解除・先頭以外は減点）</li>
+                  <li>2. 青く光った空席または持ち帰りをタップして案内確定</li>
+                  <li>3. 薄オレンジの順にボタンで加算（右端で段ごとに0）</li>
+                  <li className="text-[#8A4A32] pt-1 border-t border-[#C9B18C] mt-1 text-[11px]">
+                    ※ ミスは1ptごとに売上から {formatYen(PENALTY_YEN_PER_POINT)} 減点されます
+                  </li>
+                </ol>
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <div className="text-xs text-[#5C3D28] font-mono-num font-bold">
+                    {bestRecord ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Trophy className="w-3.5 h-3.5 text-[#C98A28]" />
+                        ベスト {formatYen(bestRecord.finalScore)} ·{' '}
+                        {bestRecord.occupancyPercent.toFixed(1)}% · {bestRecord.penaltyPoints}pt
+                      </span>
+                    ) : (
+                      <span>ベスト記録：まだなし</span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleStartGame}
+                    className="px-5 py-2.5 text-sm font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Play className="w-4 h-4" />
+                    営業スタート
+                  </button>
+                </div>
               </div>
             </div>
           </div>
