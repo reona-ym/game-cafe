@@ -1,5 +1,4 @@
 .kilo/
-.docker/
 node_modules/
 build/
 dist/
@@ -9,5 +8,4 @@ coverage/
 .env*
 !.env.example
 .clinerules
-.dockerignore
 .wrangler
