@@ -716,10 +716,271 @@ function drawTakeoutArea(
   ctx.fillText(isSeatSelectMode ? '▶ タップで確定' : 'レジ横受付トレイ', tr.x + 56, tr.y + 52);
 }
 
+function drawMobileFoodTruckScene(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  timeSec: number,
+): void {
+  // Plaza brick/cobblestone backdrop
+  ctx.fillStyle = '#B9A489';
+  ctx.fillRect(0, 34, FLOOR_LOGICAL_WIDTH, FLOOR_LOGICAL_HEIGHT - 34);
+  for (let row = 0; row < 20; row++) {
+    const y = 34 + row * 22;
+    const off = (row % 2) * 24;
+    for (let col = -1; col < 10; col++) {
+      const x = col * 48 + off;
+      const shade = (row * 5 + col * 3 + 100) % 3;
+      ctx.fillStyle = shade === 0 ? '#C9B59B' : shade === 1 ? '#BEA98E' : '#C3AF95';
+      ctx.fillRect(x + 1, y + 1, 46, 20);
+      ctx.strokeStyle = 'rgba(74, 52, 34, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, 48, 22);
+    }
+  }
+
+  // Subtle green planter bushes in background
+  drawPixelPlant(ctx, 18, 290);
+  drawPixelPlant(ctx, 386, 290);
+
+  // Header molding bar
+  ctx.fillStyle = '#3B2416';
+  ctx.fillRect(0, 0, FLOOR_LOGICAL_WIDTH, 34);
+  ctx.fillStyle = '#593620';
+  ctx.fillRect(0, 29, FLOOR_LOGICAL_WIDTH, 2);
+  ctx.fillStyle = '#D4A34C';
+  ctx.fillRect(0, 31, FLOOR_LOGICAL_WIDTH, 2);
+  ctx.fillStyle = '#24150C';
+  ctx.fillRect(0, 33, FLOOR_LOGICAL_WIDTH, 2);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F8DA8A';
+  ctx.font = '700 12px "DotGothic16", "Zen Maru Gothic", monospace';
+  ctx.fillText(
+    `移動販売 Day ${state.day}/3 · 11:00〜16:00`,
+    FLOOR_LOGICAL_WIDTH / 2,
+    21,
+  );
+
+  // Soft ground shadow under food truck
+  roundRectPath(ctx, 26, 240, 368, 26, 12);
+  ctx.fillStyle = 'rgba(36, 21, 12, 0.28)';
+  ctx.fill();
+
+  // Food truck body (retro cream & coffee-brown van)
+  roundRectPath(ctx, 34, 68, 352, 180, 14);
+  ctx.fillStyle = '#FAF0DC';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#3B2416';
+  ctx.stroke();
+
+  // Lower coffee-brown skirt stripe
+  roundRectPath(ctx, 35, 194, 350, 52, 12);
+  ctx.fillStyle = '#6E3F22';
+  ctx.fill();
+  ctx.fillStyle = '#D4A34C';
+  ctx.fillRect(36, 192, 348, 5);
+  ctx.fillStyle = '#3B2416';
+  ctx.fillRect(36, 197, 348, 2);
+
+  // Side cab accent window (right side)
+  roundRectPath(ctx, 326, 114, 48, 66, 8);
+  ctx.fillStyle = '#9EC4CC';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#3B2416';
+  ctx.stroke();
+  // Diagonal glass shine
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(334, 122, 10, 40);
+  ctx.fillRect(348, 122, 4, 24);
+
+  // Roof signboard
+  roundRectPath(ctx, 84, 48, 252, 26, 6);
+  ctx.fillStyle = '#4A2E1B';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#24150C';
+  ctx.stroke();
+  ctx.fillStyle = '#FAF3E3';
+  ctx.font = '700 13px "DotGothic16", "Zen Maru Gothic", monospace';
+  ctx.fillText('☕ 純喫茶ワーク 移動販売号', 210, 66);
+
+  // Service window opening
+  roundRectPath(ctx, 50, 104, 264, 82, 8);
+  ctx.fillStyle = '#3A2315';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#24150C';
+  ctx.stroke();
+
+  // Warm interior glow
+  ctx.fillStyle = '#5B3821';
+  ctx.fillRect(54, 108, 256, 74);
+
+  // Espresso machine inside truck window
+  drawPixelRect(ctx, 68, 128, 30, 38, '#24150C');
+  drawPixelRect(ctx, 70, 130, 26, 34, '#9A543B');
+  drawPixelRect(ctx, 73, 133, 20, 12, '#DFBC8B');
+  drawPixelRect(ctx, 76, 148, 14, 10, '#3B2416');
+  const sy = Math.floor(timeSec * 2) % 4;
+  drawPixelRect(ctx, 79, 120 - sy, 3, 3, 'rgba(255, 245, 224, 0.78)');
+  drawPixelRect(ctx, 85, 117 - sy, 2, 2, 'rgba(255, 245, 224, 0.56)');
+
+  // Pixel barista standing at counter
+  drawPixelCustomerSprite(ctx, 182, 152, 2, 'down');
+  // White apron accent
+  drawPixelRect(ctx, 177, 156, 10, 8, '#FAF3E3');
+
+  // Takeout bag & cup on pickup ledge
+  const ledgeY = 178;
+  roundRectPath(ctx, 44, ledgeY, 276, 14, 4);
+  ctx.fillStyle = '#D9B182';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#3B2416';
+  ctx.stroke();
+
+  drawPixelCupOnTable(ctx, 124, 162, false, timeSec * 1.5);
+  // Takeout bag
+  drawPixelRect(ctx, 268, 154, 18, 24, '#3B2416');
+  drawPixelRect(ctx, 270, 156, 14, 20, '#D59A5B');
+  drawPixelRect(ctx, 270, 156, 14, 4, '#E8B87E');
+  drawPixelRect(ctx, 275, 163, 4, 4, '#6E3F22');
+
+  // Hanging chalkboard inside window right side
+  roundRectPath(ctx, 210, 114, 46, 52, 4);
+  ctx.fillStyle = '#2B4031';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#C99C54';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FAF3E3';
+  ctx.font = '700 8px "DotGothic16", monospace';
+  ctx.fillText('MENU', 233, 126);
+  ctx.fillStyle = '#F8DA8A';
+  ctx.fillText(`飲料${state.unlockedDrinks.length}種`, 233, 140);
+  ctx.fillStyle = '#DCECE0';
+  ctx.fillText(
+    state.unlockedSizes.length === 1 ? 'M固定' : 'S/M/L',
+    233,
+    152,
+  );
+  ctx.fillText(state.unlockedOptions ? 'OPあり' : 'OPなし', 233, 162);
+
+  // Striped retro awning over service window
+  const stripeCount = 10;
+  const awningX = 42;
+  const awningY = 82;
+  const awningW = 280;
+  const sw = awningW / stripeCount;
+  for (let i = 0; i < stripeCount; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#A8422E' : '#FAF3E3';
+    ctx.fillRect(awningX + i * sw, awningY, sw + 0.5, 24);
+    ctx.beginPath();
+    ctx.arc(awningX + i * sw + sw / 2, awningY + 24, sw / 2, 0, Math.PI);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#3B2416';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(awningX, awningY, awningW, 24);
+
+  // Truck emblem on brown skirt
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F8DA8A';
+  ctx.font = '700 12px "DotGothic16", "Zen Maru Gothic", monospace';
+  ctx.fillText('TAKEOUT ONLY · 持ち帰り専用', 210, 224);
+
+  // Two retro truck wheels
+  const wheelXs = [108, 304];
+  for (const wx of wheelXs) {
+    ctx.beginPath();
+    ctx.arc(wx, 248, 22, 0, Math.PI * 2);
+    ctx.fillStyle = '#2B1B12';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(wx, 248, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#E5D3B3';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(wx, 248, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#6E3F22';
+    ctx.fill();
+  }
+
+  // Lower Roped-off Menu & Rule Card
+  roundRectPath(ctx, 22, 294, 376, 146, 14);
+  ctx.fillStyle = '#FAF3E3';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#4A2E1B';
+  ctx.stroke();
+
+  roundRectPath(ctx, 30, 302, 360, 130, 9);
+  ctx.strokeStyle = '#C9B18C';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Title strip inside card
+  roundRectPath(ctx, 96, 314, 228, 22, 6);
+  ctx.fillStyle = '#4A2E1B';
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FAF3E3';
+  ctx.font = '700 12px "DotGothic16", "Zen Maru Gothic", monospace';
+  ctx.fillText('本日の提供メニュー', 210, 329);
+
+  // Drink tags
+  const drinkLabels: Record<string, string> = {
+    blend: 'ブレンド',
+    latte: 'カフェラテ',
+    earlgrey: 'アールグレイ',
+    milktea: 'ミルクティー',
+  };
+  const unlockedDrinkText = state.unlockedDrinks.map((d) => drinkLabels[d] ?? d).join(' / ');
+  const sizeText = state.unlockedSizes.length === 1 ? 'Mサイズ固定' : 'S・M・Lサイズ';
+  const optText = state.unlockedOptions ? '砂糖・ミルク・はちみつ' : 'なし（Day 2で開放）';
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#3B2416';
+  ctx.font = '700 13px "Zen Maru Gothic", sans-serif';
+  ctx.fillText(`ドリンク：${unlockedDrinkText}`, 48, 360);
+  ctx.fillText(`サイズ　：${sizeText}`, 48, 381);
+  ctx.fillText(`ＯＰ　　：${optText}`, 48, 402);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8E3226';
+  ctx.font = '700 11px "DotGothic16", "Zen Maru Gothic", monospace';
+  ctx.fillText('※ 店内席・軽食は準備中（移動販売編）', 210, 424);
+
+  // Outer walnut frame
+  ctx.strokeStyle = '#3B2416';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(0, 0, FLOOR_LOGICAL_WIDTH, FLOOR_LOGICAL_HEIGHT);
+
+  // Subtle time-of-day warmth overlay
+  const period = getTimePeriod(state.currentMinute);
+  if (period.id === 'cafe' || period.id === 'closed') {
+    ctx.fillStyle = 'rgba(235, 154, 62, 0.08)';
+    ctx.fillRect(0, 35, FLOOR_LOGICAL_WIDTH, FLOOR_LOGICAL_HEIGHT - 35);
+  }
+}
+
 export function renderCafeCanvas(
   ctx: CanvasRenderingContext2D,
   state: GameState,
 ): void {
+  const timeSec = performance.now() / 1000;
+  ctx.clearRect(0, 0, FLOOR_LOGICAL_WIDTH, FLOOR_LOGICAL_HEIGHT);
+
+  if (!state.allowDineIn) {
+    drawMobileFoodTruckScene(ctx, state, timeSec);
+    return;
+  }
+
   if (
     !staticBgCanvas ||
     staticBgCanvas.width !== FLOOR_LOGICAL_WIDTH ||
@@ -729,10 +990,8 @@ export function renderCafeCanvas(
   }
 
   const isSeatSelectMode = state.selectedQueueCustomerId !== null;
-  const timeSec = performance.now() / 1000;
   const pulse = (Math.sin(timeSec * 5.2) + 1) / 2;
 
-  ctx.clearRect(0, 0, FLOOR_LOGICAL_WIDTH, FLOOR_LOGICAL_HEIGHT);
   ctx.drawImage(staticBgCanvas, 0, 0);
 
   // Header molding sign text

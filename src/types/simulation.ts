@@ -1,6 +1,15 @@
-import { GroupedOrderInput, MemberOrder, ServiceType } from '../data/menu';
+import { DrinkId, GroupedOrderInput, MemberOrder, ServiceType, SizeId } from '../data/menu';
 
-export type GamePhase = 'TITLE' | 'PLAYING' | 'FINISHED';
+export type GamePhase =
+  | 'TITLE'
+  | 'PLAYING'
+  | 'DAY_RESULT'
+  | 'SHOP'
+  | 'GAME_OVER'
+  | 'CAMPAIGN_CLEAR';
+
+export type DayNumber = 1 | 2 | 3;
+export type ShopChoice = 'latte' | 'earlgrey' | 'none';
 
 export type SeatKind = 'solo' | 'table4';
 export type SeatStatus = 'AVAILABLE' | 'OCCUPIED';
@@ -80,12 +89,41 @@ export interface SimulationStats {
   occupancy: OccupancyAccumulators;
 }
 
+export interface DayRecord {
+  day: DayNumber;
+  revenue: number;
+  penaltyPoints: number;
+  penaltiesYen: number;
+  upkeep: number;
+  net: number;
+  balanceAfter: number;
+  servedParties: number;
+  servedPeople: number;
+  lostParties: number;
+  lostRevenue: number;
+  mistakes: MistakeBreakdown;
+}
+
+export interface CampaignState {
+  day: DayNumber;
+  money: number;
+  unlockedDrinks: DrinkId[];
+  unlockedSizes: SizeId[];
+  unlockedOptions: boolean;
+  allowSides: boolean;
+  allowDineIn: boolean;
+  shopChoice: ShopChoice | null;
+  spentOnShop: number;
+  dayHistory: DayRecord[];
+}
+
 export interface BestScoreRecord {
   version: string;
-  finalScore: number;
-  revenue: number;
-  occupancyPercent: number;
-  penaltyPoints: number;
+  finalMoney: number;
+  totalProfit: number;
+  totalRevenue: number;
+  totalPenaltyPoints: number;
+  shopChoice: ShopChoice;
   achievedAt: string;
 }
 
@@ -103,6 +141,13 @@ export interface FeedbackMessage {
 }
 
 export interface GameState {
+  day: DayNumber;
+  allowDineIn: boolean;
+  unlockedDrinks: DrinkId[];
+  unlockedSizes: SizeId[];
+  unlockedOptions: boolean;
+  allowSides: boolean;
+  shopChoice: ShopChoice | null;
   currentMinute: number;
   isDayFinished: boolean;
   nextCustomerId: number;

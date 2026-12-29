@@ -535,12 +535,32 @@ function buildOrderSentence(
     : `${takeout}${main}${ending}`;
 }
 
+export interface OrderUnlockConfig {
+  unlockedDrinks: DrinkId[];
+  unlockedSizes: SizeId[];
+  unlockedOptions: boolean;
+  allowSides: boolean;
+  /** Weight non-blend newly unlocked drinks higher so investments feel tangible */
+  boostNewDrink?: DrinkId | null;
+}
+
 export function generateGroupOrder(
   partySize: number,
   period: 'morning' | 'lunch' | 'transition' | 'cafe' | 'evening' | 'closed',
   serviceType: ServiceType,
+  unlocks?: OrderUnlockConfig,
 ): MemberOrder[] {
   const orders: MemberOrder[] = [];
+
+  const availableDrinks = unlocks
+    ? MENU_DRINKS.filter((d) => unlocks.unlockedDrinks.includes(d.id))
+    : MENU_DRINKS;
+  const drinksPool = availableDrinks.length > 0 ? availableDrinks : [MENU_DRINKS[0]];
+
+  const availableSizes: SizeId[] =
+    unlocks && unlocks.unlockedSizes.length > 0 ? unlocks.unlockedSizes : ['S', 'M', 'L'];
+  const allowOptions = unlocks ? unlocks.unlockedOptions : true;
+  const allowSides = unlocks ? unlocks.allowSides : true;
 
   // Higher party size -> higher side attach rate & L-size rate
   const sideChanceBySize: Record<number, number> = {
@@ -550,24 +570,42 @@ export function generateGroupOrder(
     4: 0.92,
   };
 
-  const sideChance = sideChanceBySize[partySize] ?? 0.5;
+  const sideChance = allowSides ? sideChanceBySize[partySize] ?? 0.5 : 0;
 
   for (let i = 0; i < partySize; i++) {
-    const drink = pickRandom(MENU_DRINKS);
-    const sizeRoll = Math.random();
-    let size: SizeId = 'M';
-    if (partySize >= 3) {
-      size = sizeRoll < 0.18 ? 'S' : sizeRoll < 0.55 ? 'M' : 'L';
-    } else if (partySize === 2) {
-      size = sizeRoll < 0.25 ? 'S' : sizeRoll < 0.65 ? 'M' : 'L';
+    let drink: MenuDrink;
+    if (
+      unlocks?.boostNewDrink &&
+      drinksPool.some((d) => d.id === unlocks.boostNewDrink) &&
+      Math.random() < 0.62
+    ) {
+      drink = DRINK_BY_ID.get(unlocks.boostNewDrink)!;
     } else {
-      size = sizeRoll < 0.35 ? 'S' : sizeRoll < 0.78 ? 'M' : 'L';
+      drink = pickRandom(drinksPool);
     }
 
-    const options = buildOptions();
+    let size: SizeId = 'M';
+    if (availableSizes.length === 1) {
+      size = availableSizes[0];
+    } else {
+      const sizeRoll = Math.random();
+      let preferred: SizeId;
+      if (partySize >= 3) {
+        preferred = sizeRoll < 0.18 ? 'S' : sizeRoll < 0.55 ? 'M' : 'L';
+      } else if (partySize === 2) {
+        preferred = sizeRoll < 0.25 ? 'S' : sizeRoll < 0.65 ? 'M' : 'L';
+      } else {
+        preferred = sizeRoll < 0.35 ? 'S' : sizeRoll < 0.78 ? 'M' : 'L';
+      }
+      size = availableSizes.includes(preferred) ? preferred : pickRandom(availableSizes);
+    }
+
+    const options: Record<OptionId, number> = allowOptions
+      ? buildOptions()
+      : { sugar: 0, milk: 0, honey: 0 };
 
     let side: MenuSide | null = null;
-    if (Math.random() < sideChance) {
+    if (allowSides && Math.random() < sideChance) {
       if (period === 'cafe' || partySize >= 3) {
         side = Math.random() < 0.5 ? SIDE_BY_ID.get('cheesecake')! : pickRandom(MENU_SIDES);
       } else {
@@ -575,7 +613,7 @@ export function generateGroupOrder(
       }
     }
 
-    const includeTakeoutHint = serviceType === 'takeout' && i === 0;
+    const includeTakeoutHint = serviceType === 'takeout' && i === 0 && allowSides;
 
     orders.push({
       memberIndex: i + 1,

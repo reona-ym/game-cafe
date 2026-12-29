@@ -7,15 +7,20 @@ import {
   PENALTY_YEN_PER_POINT,
   START_MINUTE,
   TOTAL_OPEN_MINUTES,
+  applyDayTransitionUnlock,
+  applyShopChoice,
   commitActiveOrder,
   commitSeatOrTakeout,
-  createInitialGameState,
+  createDayGameState,
+  createInitialCampaignState,
+  finalizeCurrentDay,
   formatGameTime,
   formatYen,
-  getTimePeriod,
   loadBestScore,
   partyLabel,
   saveBestScoreIfHigher,
+  shopChoiceLabel,
+  startOrderFromQueue,
   stepGameSimulation,
   submitFullHouseRefusal,
   toggleQueueSelection,
@@ -29,12 +34,16 @@ import {
 import {
   ActiveOrderSession,
   BestScoreRecord,
+  CampaignState,
+  DayRecord,
   FeedbackMessage,
   GamePhase,
   GameState,
+  ShopChoice,
 } from './types/simulation';
 import { OrderInputPanel } from './components/OrderInputPanel';
 import { ResultModal } from './components/ResultModal';
+import { ShopModal } from './components/ShopModal';
 import { PixelCafeLogo, PixelCustomerIcon, PixelTakeoutBag } from './components/PixelIcons';
 import {
   getSfxMuted,
@@ -47,6 +56,7 @@ import {
 } from './audio/sfx';
 
 interface HudSnapshot {
+  allowDineIn: boolean;
   currentMinute: number;
   revenue: number;
   penaltyPoints: number;
@@ -59,6 +69,7 @@ interface HudSnapshot {
 
 function extractSnapshot(state: GameState): HudSnapshot {
   return {
+    allowDineIn: state.allowDineIn,
     currentMinute: state.currentMinute,
     revenue: state.stats.revenue,
     penaltyPoints: state.stats.penaltyPoints,
@@ -87,7 +98,9 @@ function extractSnapshot(state: GameState): HudSnapshot {
 }
 
 export default function App() {
-  const simRef = useRef<GameState>(createInitialGameState());
+  const initialCampaign = createInitialCampaignState();
+  const campaignRef = useRef<CampaignState>(initialCampaign);
+  const simRef = useRef<GameState>(createDayGameState(initialCampaign));
   const pausedRef = useRef(false);
   const feedbackTimerRef = useRef<number | null>(null);
   const feedbackIdRef = useRef(1);
@@ -95,13 +108,15 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
 
+  const [campaign, setCampaign] = useState<CampaignState>(initialCampaign);
   const [phase, setPhase] = useState<GamePhase>('TITLE');
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(() => getSfxMuted());
   const [hud, setHud] = useState<HudSnapshot>(() => extractSnapshot(simRef.current));
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [bestRecord, setBestRecord] = useState<BestScoreRecord | null>(() => loadBestScore());
-  const [resultSummary, setResultSummary] = useState<{
+  const [lastDayRecord, setLastDayRecord] = useState<DayRecord | null>(null);
+  const [clearSummary, setClearSummary] = useState<{
     best: BestScoreRecord;
     isNewBest: boolean;
   } | null>(null);
@@ -153,17 +168,56 @@ export default function App() {
     ctx.restore();
   }, []);
 
+  const startDayWithCampaign = useCallback(
+    (nextCampaign: CampaignState) => {
+      campaignRef.current = nextCampaign;
+      setCampaign(nextCampaign);
+      simRef.current = createDayGameState(nextCampaign);
+      pausedRef.current = false;
+      setIsPaused(false);
+      setFeedback(null);
+      setPhase('PLAYING');
+      syncHud();
+      drawFrame();
+    },
+    [drawFrame, syncHud],
+  );
+
   const handleStartGame = useCallback(() => {
     playTap();
-    simRef.current = createInitialGameState();
-    pausedRef.current = false;
-    setIsPaused(false);
-    setResultSummary(null);
-    setFeedback(null);
-    setPhase('PLAYING');
-    syncHud();
-    drawFrame();
-  }, [drawFrame, syncHud]);
+    setLastDayRecord(null);
+    setClearSummary(null);
+    startDayWithCampaign(createInitialCampaignState());
+  }, [startDayWithCampaign]);
+
+  const handleProceedFromDayResult = useCallback(() => {
+    playTap();
+    const curr = campaignRef.current;
+    if (curr.money < 0) {
+      setPhase('GAME_OVER');
+      return;
+    }
+    if (curr.day >= 3) {
+      setPhase('CAMPAIGN_CLEAR');
+      return;
+    }
+    setPhase('SHOP');
+  }, []);
+
+  const handleStartDay2 = useCallback(() => {
+    playTap();
+    const next = applyDayTransitionUnlock(campaignRef.current);
+    startDayWithCampaign(next);
+  }, [startDayWithCampaign]);
+
+  const handleChooseDay3 = useCallback(
+    (choice: ShopChoice) => {
+      playTap();
+      const next = applyShopChoice(campaignRef.current, choice);
+      startDayWithCampaign(next);
+    },
+    [startDayWithCampaign],
+  );
 
   const handleTogglePause = useCallback(() => {
     playTap();
@@ -178,16 +232,32 @@ export default function App() {
     setIsMuted(next);
   }, [isMuted]);
 
-  const handleToggleQueueCustomer = useCallback(
+  const handleQueueCustomerTap = useCallback(
     (customerId: number) => {
       if (phase !== 'PLAYING' || pausedRef.current || simRef.current.activeOrder) return;
+
+      // Mobile food truck mode: tap waiting customer -> go straight to Order Input
+      if (!simRef.current.allowDineIn) {
+        const res = startOrderFromQueue(simRef.current, customerId);
+        if (!res.ok) return;
+        if (res.tone === 'error') {
+          playError();
+        } else {
+          playTap();
+        }
+        showFeedback(res.tone, res.message);
+        syncHud();
+        drawFrame();
+        return;
+      }
+
       const result = toggleQueueSelection(simRef.current, customerId);
       if (result === 'ignored') return;
       playTap();
       syncHud();
       drawFrame();
     },
-    [drawFrame, phase, syncHud],
+    [drawFrame, phase, showFeedback, syncHud],
   );
 
   const handleCancelQueueSelection = useCallback(() => {
@@ -214,7 +284,14 @@ export default function App() {
 
   const handleCanvasPointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (phase !== 'PLAYING' || pausedRef.current || simRef.current.activeOrder) return;
+      if (
+        phase !== 'PLAYING' ||
+        pausedRef.current ||
+        simRef.current.activeOrder ||
+        !simRef.current.allowDineIn
+      ) {
+        return;
+      }
       const canvas = canvasRef.current;
       if (!canvas) return;
 
@@ -266,7 +343,7 @@ export default function App() {
     drawFrame();
   }, [drawFrame, showFeedback, syncHud]);
 
-  // Main 3-minute game loop
+  // Main 90-second day game loop (11:00–16:00)
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -286,10 +363,21 @@ export default function App() {
 
         if (justFinished) {
           playClosingBell();
-          const saved = saveBestScoreIfHigher(simRef.current);
-          setBestRecord(saved.best);
-          setResultSummary(saved);
-          setPhase('FINISHED');
+          const { nextCampaign, record, isGameOver } = finalizeCurrentDay(
+            campaignRef.current,
+            simRef.current,
+          );
+          campaignRef.current = nextCampaign;
+          setCampaign(nextCampaign);
+          setLastDayRecord(record);
+
+          if (nextCampaign.day >= 3 && !isGameOver) {
+            const saved = saveBestScoreIfHigher(nextCampaign);
+            setBestRecord(saved.best);
+            setClearSummary(saved);
+          }
+
+          setPhase('DAY_RESULT');
           syncHud();
         } else {
           hudAccum += rawDtSec;
@@ -327,7 +415,6 @@ export default function App() {
     };
   }, []);
 
-  const period = getTimePeriod(hud.currentMinute);
   const dayProgressPct = Math.min(
     100,
     Math.max(0, ((hud.currentMinute - START_MINUTE) / TOTAL_OPEN_MINUTES) * 100),
@@ -344,19 +431,22 @@ export default function App() {
       <div className="relative h-dvh w-full max-w-[480px] overflow-hidden flex flex-col bg-[#2B1A10] text-[#2B1B12] select-none sm:border-x-[3px] sm:border-[#1A0E07] sm:shadow-[0_0_48px_rgba(0,0,0,0.55)]">
         {/* Compact 2-Row Retro Wood Header Bar (64px total, zero horizontal clipping on portrait phones) */}
         <header className="relative shrink-0 wood-bar border-b-2 border-[#24150C] pt-[env(safe-area-inset-top)] text-[#FAF3E3]">
-          {/* Row 1: Brand + Actions */}
+          {/* Row 1: Brand + Day + Actions */}
           <div className="h-9 px-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <PixelCafeLogo className="w-5 h-5 shrink-0" />
               <h1 className="text-sm font-bold font-pixel tracking-wide text-[#FAF3E3] whitespace-nowrap truncate">
                 純喫茶ワーク
               </h1>
-              <span className="text-[11px] font-mono-num text-[#D6BA96] whitespace-nowrap shrink-0">
+              <span className="text-[10px] font-mono-num text-[#D6BA96] whitespace-nowrap shrink-0">
                 v{APP_VERSION}
+              </span>
+              <span className="text-[10px] font-bold font-pixel text-[#2B1B12] bg-[#F8DA8A] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
+                Day {campaign.day}/3
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={handleToggleMute}
@@ -391,17 +481,17 @@ export default function App() {
             </div>
           </div>
 
-          {/* Row 2: Time / Period / Revenue / Penalty pt */}
-          <div className="h-7 px-2.5 border-t border-[#5A3822]/60 flex items-baseline justify-between gap-1.5 text-[11px] bg-[#2D1B11]/45">
+          {/* Row 2: Time / Balance / Revenue / Penalty pt */}
+          <div className="h-7 px-2.5 border-t border-[#5A3822]/60 flex items-baseline justify-between gap-1 text-[11px] bg-[#2D1B11]/45">
             <span className="font-bold font-mono-num text-[#FAF3E3] whitespace-nowrap">
               {formatGameTime(hud.currentMinute)}
-              <span className="text-[10px] font-medium text-[#CBB08D]">/20:00</span>
+              <span className="text-[10px] font-medium text-[#CBB08D]">/16:00</span>
             </span>
             <span aria-hidden="true" className="text-[#8C6543]">
               ·
             </span>
-            <span className="font-bold text-[#F3DFBC] whitespace-nowrap truncate">
-              {period.label}
+            <span className="font-mono-num font-bold text-[#C8E6C9] whitespace-nowrap">
+              所持 {formatYen(campaign.money)}
             </span>
             <span aria-hidden="true" className="text-[#8C6543]">
               ·
@@ -432,7 +522,7 @@ export default function App() {
 
         {/* Main Play Area (Portrait Top/Bottom Split) */}
         <main className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
-          {/* Upper: Large Interactive Portrait Floor Canvas */}
+          {/* Upper: Large Interactive Portrait Canvas */}
           <div
             ref={canvasWrapRef}
             className="flex-1 min-h-0 flex items-center justify-center p-1.5 cafe-wall-bg"
@@ -441,14 +531,14 @@ export default function App() {
               ref={canvasRef}
               onPointerDown={handleCanvasPointerDown}
               className={`rounded-lg border-[3px] border-[#2B180E] shadow-[0_5px_0_rgba(24,12,6,0.45)] ${
-                selectedCustomer && !isPaused ? 'cursor-pointer' : 'cursor-default'
+                selectedCustomer && hud.allowDineIn && !isPaused ? 'cursor-pointer' : 'cursor-default'
               }`}
             />
           </div>
 
-          {/* Middle: Selection Mode Action Strip */}
+          {/* Middle: Selection / Guide Strip */}
           <div className="shrink-0 h-11 wood-bar border-y-2 border-[#24150C] px-2.5 flex items-center justify-between gap-2 text-[#FAF3E3]">
-            {selectedCustomer ? (
+            {hud.allowDineIn && selectedCustomer ? (
               <>
                 <div className="text-xs font-bold font-pixel text-[#9EE8F0] whitespace-nowrap truncate min-w-0">
                   ▶ {partyLabel(selectedCustomer.partySize)}（
@@ -475,7 +565,9 @@ export default function App() {
               </>
             ) : (
               <div className="text-[11px] font-bold text-[#EAD5B3] truncate">
-                下の待ち行列からお客さまを選択（先頭以外は減点）
+                {hud.allowDineIn
+                  ? '下の待ち行列からお客さまを選択（先頭以外は減点）'
+                  : 'お客さまをタップするとすぐ注文入力へ（先頭以外は減点）'}
               </div>
             )}
           </div>
@@ -512,7 +604,7 @@ export default function App() {
                       key={cust.id}
                       type="button"
                       disabled={!interactive}
-                      onClick={() => handleToggleQueueCustomer(cust.id)}
+                      onClick={() => handleQueueCustomerTap(cust.id)}
                       className={`shrink-0 w-[96px] text-left p-1.5 rounded-lg flex flex-col justify-between transition-all retro-card ${
                         isSelected
                           ? 'bg-[#D7F0F2] border-[#145866] -translate-y-[2px] cursor-pointer'
@@ -554,7 +646,7 @@ export default function App() {
                         </span>
                       </div>
 
-                      {/* Center: Icon + Party Size (no 'タップで案内' text!) */}
+                      {/* Center: Icon + Party Size */}
                       <div className="flex items-center gap-1.5 my-1">
                         <div
                           className={`shrink-0 w-7 h-7 rounded-md border-2 flex items-center justify-center ${
@@ -612,131 +704,163 @@ export default function App() {
             </div>
           </section>
 
-        {/* Full-Screen 4-Row Grouped Order Input Overlay */}
-        {phase === 'PLAYING' && hud.activeOrder && (
-          <div className="absolute inset-0 z-20">
-            <OrderInputPanel
-              session={hud.activeOrder}
-              onChangeInput={handleChangeOrderInput}
-              onResetInput={handleResetOrderInput}
-              onConfirm={handleConfirmOrder}
-            />
-          </div>
-        )}
-
-        {/* Non-blocking Transient Feedback Toast */}
-        {feedback && phase === 'PLAYING' && (
-          <div
-            className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-40 max-w-[90vw]"
-            role="status"
-          >
-            <div
-              className={`px-4 py-1.5 rounded-lg border-2 shadow-[0_3px_0_#24150C] text-xs font-bold font-pixel whitespace-nowrap truncate animate-toast-slide ${
-                feedback.tone === 'success'
-                  ? 'bg-[#3F6F46] border-[#1F3A23] text-[#FAF3E3]'
-                  : feedback.tone === 'error'
-                    ? 'bg-[#B83B2A] border-[#5E1B12] text-[#FAF3E3]'
-                    : 'bg-[#3B2416] border-[#D4A34C] text-[#FAF3E3]'
-              }`}
-            >
-              {feedback.message}
+          {/* Full-Screen 4-Row Grouped Order Input Overlay */}
+          {phase === 'PLAYING' && hud.activeOrder && (
+            <div className="absolute inset-0 z-20">
+              <OrderInputPanel
+                session={hud.activeOrder}
+                unlockedDrinks={campaign.unlockedDrinks}
+                unlockedSizes={campaign.unlockedSizes}
+                unlockedOptions={campaign.unlockedOptions}
+                allowSides={campaign.allowSides}
+                onChangeInput={handleChangeOrderInput}
+                onResetInput={handleResetOrderInput}
+                onConfirm={handleConfirmOrder}
+              />
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Pause Overlay */}
-        {phase === 'PLAYING' && isPaused && (
-          <div className="absolute inset-0 z-30 bg-[#1F120A]/55 flex items-center justify-center p-4">
-            <div className="bg-[#FAF3E3] retro-panel rounded-xl overflow-hidden text-center w-64">
-              <div className="h-3 awning-trim border-b-2 border-[#3B2416]" />
-              <div className="px-6 py-5 space-y-3">
-                <div className="text-base font-bold font-pixel text-[#2B1B12]">ただいま準備中</div>
-                <button
-                  type="button"
-                  onClick={handleTogglePause}
-                  className="px-5 py-2 text-xs font-bold text-[#FAF3E3] bg-[#3F6F46] rounded-lg retro-btn inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  営業を再開する
-                </button>
+          {/* Non-blocking Transient Feedback Toast */}
+          {feedback && phase === 'PLAYING' && (
+            <div
+              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-40 max-w-[90vw]"
+              role="status"
+            >
+              <div
+                className={`px-4 py-1.5 rounded-lg border-2 shadow-[0_3px_0_#24150C] text-xs font-bold font-pixel whitespace-nowrap truncate animate-toast-slide ${
+                  feedback.tone === 'success'
+                    ? 'bg-[#3F6F46] border-[#1F3A23] text-[#FAF3E3]'
+                    : feedback.tone === 'error'
+                      ? 'bg-[#B83B2A] border-[#5E1B12] text-[#FAF3E3]'
+                      : 'bg-[#3B2416] border-[#D4A34C] text-[#FAF3E3]'
+                }`}
+              >
+                {feedback.message}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Title Screen Overlay */}
-        {phase === 'TITLE' && (
-          <div className="absolute inset-0 z-30 bg-[#1F120A]/60 flex items-center justify-center p-4">
-            <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-md overflow-hidden">
-              {/* Retro striped awning trim */}
-              <div className="h-4 awning-trim border-b-2 border-[#3B2416]" />
-
-              <div className="p-5 space-y-4">
-                <div className="flex items-start gap-3">
-                  <div className="shrink-0 w-12 h-12 rounded-xl bg-[#4A2E1B] border-2 border-[#2B180E] shadow-[0_2px_0_#24150C] flex items-center justify-center">
-                    <PixelCafeLogo className="w-9 h-9" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h2 className="text-2xl font-bold font-pixel text-[#2B1B12] leading-tight">
-                        純喫茶ワーク
-                      </h2>
-                      <span className="text-[11px] font-mono-num text-[#6A4A33] whitespace-nowrap">
-                        v{APP_VERSION} · 約3分
-                      </span>
-                    </div>
-                    <p className="text-xs font-bold text-[#5C3D28] mt-1">
-                      10:00〜20:00 の1日をさばき、売上と稼働率を競うレトロ喫茶ゲーム！
-                    </p>
-                  </div>
-                </div>
-
-                <ol className="text-xs font-bold text-[#3B2416] space-y-1.5 slip-paper border-2 border-[#7A5233] rounded-lg p-3">
-                  <li>1. 待機客を選ぶ（再タップで解除・先頭以外は減点）</li>
-                  <li>2. 青く光った空席または持ち帰りをタップして案内確定</li>
-                  <li>3. 薄オレンジの順にボタンで加算（右端で段ごとに0）</li>
-                  <li className="text-[#8A4A32] pt-1 border-t border-[#C9B18C] mt-1 text-[11px]">
-                    ※ ミスは1ptごとに売上から {formatYen(PENALTY_YEN_PER_POINT)} 減点されます
-                  </li>
-                </ol>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  <div className="text-xs text-[#5C3D28] font-mono-num font-bold min-w-0">
-                    {bestRecord ? (
-                      <span className="inline-flex items-center gap-1 flex-wrap">
-                        <Trophy className="w-3.5 h-3.5 text-[#C98A28] shrink-0" />
-                        ベスト {formatYen(bestRecord.finalScore)} ·{' '}
-                        {bestRecord.occupancyPercent.toFixed(1)}% · {bestRecord.penaltyPoints}pt
-                      </span>
-                    ) : (
-                      <span>ベスト記録：まだなし</span>
-                    )}
-                  </div>
-
+          {/* Pause Overlay */}
+          {phase === 'PLAYING' && isPaused && (
+            <div className="absolute inset-0 z-30 bg-[#1F120A]/55 flex items-center justify-center p-4">
+              <div className="bg-[#FAF3E3] retro-panel rounded-xl overflow-hidden text-center w-64">
+                <div className="h-3 awning-trim border-b-2 border-[#3B2416]" />
+                <div className="px-6 py-5 space-y-3">
+                  <div className="text-base font-bold font-pixel text-[#2B1B12]">ただいま準備中</div>
                   <button
                     type="button"
-                    onClick={handleStartGame}
-                    className="px-5 py-2.5 text-sm font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ml-auto"
+                    onClick={handleTogglePause}
+                    className="px-5 py-2 text-xs font-bold text-[#FAF3E3] bg-[#3F6F46] rounded-lg retro-btn inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Play className="w-4 h-4" />
-                    営業スタート
+                    <Play className="w-3.5 h-3.5" />
+                    営業を再開する
                   </button>
                 </div>
               </div>
             </div>
-          </div>
-        )}
-      </main>
+          )}
 
-      {/* End-of-Day Competitive Result Modal */}
-      {phase === 'FINISHED' && resultSummary && (
-        <ResultModal
-          state={simRef.current}
-          best={resultSummary.best}
-          isNewBest={resultSummary.isNewBest}
-          onRetry={handleStartGame}
-        />
-      )}
+          {/* Title Screen Overlay */}
+          {phase === 'TITLE' && (
+            <div className="absolute inset-0 z-30 bg-[#1F120A]/60 flex items-center justify-center p-4">
+              <div className="bg-[#FAF3E3] retro-panel rounded-2xl w-full max-w-md overflow-hidden">
+                <div className="h-4 awning-trim border-b-2 border-[#3B2416]" />
+
+                <div className="p-5 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <div className="shrink-0 w-12 h-12 rounded-xl bg-[#4A2E1B] border-2 border-[#2B180E] shadow-[0_2px_0_#24150C] flex items-center justify-center">
+                      <PixelCafeLogo className="w-9 h-9" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h2 className="text-2xl font-bold font-pixel text-[#2B1B12] leading-tight">
+                          純喫茶ワーク
+                        </h2>
+                        <span className="text-[11px] font-mono-num text-[#6A4A33] whitespace-nowrap">
+                          v{APP_VERSION} · 移動販売編
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-[#5C3D28] mt-1">
+                        11:00〜16:00（各90秒）の3日間。維持費を払いながらメニューを広げよう！
+                      </p>
+                    </div>
+                  </div>
+
+                  <ol className="text-xs font-bold text-[#3B2416] space-y-1.5 slip-paper border-2 border-[#7A5233] rounded-lg p-3">
+                    <li>1. 待ち行列をタップして即注文受付（先頭以外は減点）</li>
+                    <li>2. 薄オレンジの順にボタンで加算（未開放は後日解除）</li>
+                    <li>3. 閉店後に維持費を精算（Day 1〜2: ¥3,000 / Day 3: ¥4,000）</li>
+                    <li className="text-[#8A4A32] pt-1 border-t border-[#C9B18C] mt-1 text-[11px]">
+                      ※ 注文・順番ミスは 1pt ごとに {formatYen(PENALTY_YEN_PER_POINT)} 減点されます
+                    </li>
+                  </ol>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                    <div className="text-xs text-[#5C3D28] font-mono-num font-bold min-w-0">
+                      {bestRecord ? (
+                        <span className="inline-flex items-center gap-1 flex-wrap">
+                          <Trophy className="w-3.5 h-3.5 text-[#C98A28] shrink-0" />
+                          ベスト +{formatYen(bestRecord.totalProfit)} ·{' '}
+                          {shopChoiceLabel(bestRecord.shopChoice)}
+                        </span>
+                      ) : (
+                        <span>ベスト記録：まだなし</span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartGame}
+                      className="px-5 py-2.5 text-sm font-bold font-pixel text-[#FAF3E3] bg-[#8E3226] rounded-lg retro-btn inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ml-auto"
+                    >
+                      <Play className="w-4 h-4" />
+                      Day 1 スタート
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Day Result / Game Over / Campaign Clear Modals */}
+        {phase === 'DAY_RESULT' && lastDayRecord && (
+          <ResultModal
+            mode="DAY_RESULT"
+            campaign={campaign}
+            dayRecord={lastDayRecord}
+            onProceed={handleProceedFromDayResult}
+            onRetry={handleStartGame}
+          />
+        )}
+
+        {phase === 'SHOP' && (
+          <ShopModal
+            campaign={campaign}
+            onStartDay2={handleStartDay2}
+            onChooseDay3={handleChooseDay3}
+          />
+        )}
+
+        {phase === 'GAME_OVER' && (
+          <ResultModal
+            mode="GAME_OVER"
+            campaign={campaign}
+            onProceed={handleProceedFromDayResult}
+            onRetry={handleStartGame}
+          />
+        )}
+
+        {phase === 'CAMPAIGN_CLEAR' && clearSummary && (
+          <ResultModal
+            mode="CAMPAIGN_CLEAR"
+            campaign={campaign}
+            best={clearSummary.best}
+            isNewBest={clearSummary.isNewBest}
+            onProceed={handleProceedFromDayResult}
+            onRetry={handleStartGame}
+          />
+        )}
       </div>
     </div>
   );

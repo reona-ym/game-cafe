@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, RotateCcw } from 'lucide-react';
+import { Check, Lock, RotateCcw } from 'lucide-react';
 import {
   DrinkId,
   GroupedOrderInput,
@@ -7,6 +7,7 @@ import {
   MENU_OPTIONS,
   MENU_SIDES,
   MENU_SIZES,
+  SizeId,
   getDrinkSizeSummary,
   getGroupedTotals,
 } from '../data/menu';
@@ -22,17 +23,25 @@ import {
 
 interface OrderInputPanelProps {
   session: ActiveOrderSession;
+  unlockedDrinks: DrinkId[];
+  unlockedSizes: SizeId[];
+  unlockedOptions: boolean;
+  allowSides: boolean;
   onChangeInput: (updater: (prev: GroupedOrderInput) => GroupedOrderInput) => void;
   onResetInput: () => void;
   onConfirm: () => void;
 }
 
-type GuideStep = 1 | 2 | 3 | 4;
+type GuideStep = 1 | 2 | 3 | 4 | 'done';
 
 const CIRCLE_NUMBERS = ['①', '②', '③', '④'];
 
 export function OrderInputPanel({
   session,
+  unlockedDrinks,
+  unlockedSizes,
+  unlockedOptions,
+  allowSides,
   onChangeInput,
   onResetInput,
   onConfirm,
@@ -48,13 +57,14 @@ export function OrderInputPanel({
     : null;
 
   const handleSelectDrink = (drinkId: DrinkId) => {
+    if (!unlockedDrinks.includes(drinkId)) return;
     playTap();
     setSelectedDrink(drinkId);
     setGuideStep(2);
   };
 
-  const handleAddSize = (sizeId: 'S' | 'M' | 'L') => {
-    if (!selectedDrink) return;
+  const handleAddSize = (sizeId: SizeId) => {
+    if (!selectedDrink || !unlockedSizes.includes(sizeId)) return;
     playTap();
     onChangeInput((prev) => ({
       ...prev,
@@ -66,7 +76,13 @@ export function OrderInputPanel({
         },
       },
     }));
-    setGuideStep(3);
+    if (unlockedOptions) {
+      setGuideStep(3);
+    } else if (allowSides) {
+      setGuideStep(4);
+    } else {
+      setGuideStep('done');
+    }
   };
 
   const handleResetSizesForActiveDrink = () => {
@@ -82,6 +98,7 @@ export function OrderInputPanel({
   };
 
   const handleAddOption = (optionId: 'sugar' | 'milk' | 'honey') => {
+    if (!unlockedOptions) return;
     playTap();
     onChangeInput((prev) => ({
       ...prev,
@@ -90,19 +107,21 @@ export function OrderInputPanel({
         [optionId]: prev.options[optionId] + 1,
       },
     }));
-    setGuideStep(4);
+    setGuideStep(allowSides ? 4 : 'done');
   };
 
   const handleResetOptions = () => {
+    if (!unlockedOptions) return;
     playTap();
     onChangeInput((prev) => ({
       ...prev,
       options: { sugar: 0, milk: 0, honey: 0 },
     }));
-    setGuideStep(4);
+    setGuideStep(allowSides ? 4 : 'done');
   };
 
   const handleAddSide = (sideId: 'sandwich' | 'toast' | 'cheesecake') => {
+    if (!allowSides) return;
     playTap();
     onChangeInput((prev) => ({
       ...prev,
@@ -114,6 +133,7 @@ export function OrderInputPanel({
   };
 
   const handleResetSides = () => {
+    if (!allowSides) return;
     playTap();
     onChangeInput((prev) => ({
       ...prev,
@@ -130,8 +150,9 @@ export function OrderInputPanel({
 
   const isDrinkRowGuided = guideStep === 1;
   const isSizeRowGuided = guideStep === 2;
-  const isOptionRowGuided = guideStep === 3;
-  const isSideRowGuided = guideStep === 4;
+  const isOptionRowGuided = guideStep === 3 && unlockedOptions;
+  const isSideRowGuided = guideStep === 4 && allowSides;
+  const isReadyToConfirm = guideStep === 'done';
 
   const activeDrinkHasSizes = selectedDrink
     ? input.drinkSizes[selectedDrink].S +
@@ -156,7 +177,7 @@ export function OrderInputPanel({
             }`}
           >
             {isTakeout && <PixelTakeoutBag className="w-2.5 h-2.5" />}
-            {isTakeout ? '持ち帰り希望' : '店内利用'}
+            {isTakeout ? '持ち帰り' : '店内利用'}
           </span>
           <span aria-hidden="true" className="text-[#8C6543] text-xs">
             ·
@@ -230,9 +251,29 @@ export function OrderInputPanel({
               </div>
               <div className="flex-1 min-h-[42px] grid grid-cols-4 gap-1.5">
                 {MENU_DRINKS.map((drink) => {
+                  const isUnlocked = unlockedDrinks.includes(drink.id);
                   const isSelected = selectedDrink === drink.id;
                   const summary = getDrinkSizeSummary(input.drinkSizes[drink.id]);
                   const hasAny = summary.length > 0;
+                  const lockLabel = drink.id === 'milktea' ? '準備中' : 'Day3〜';
+
+                  if (!isUnlocked) {
+                    return (
+                      <button
+                        key={drink.id}
+                        type="button"
+                        disabled
+                        className="rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-tight bg-[#DFD1B5] border-2 border-[#A89174] text-[#7D654C] opacity-65 cursor-not-allowed"
+                      >
+                        <Lock className="w-3.5 h-3.5 mb-0.5" />
+                        <span className="text-[10px] font-bold whitespace-nowrap">
+                          {drink.shortName}
+                        </span>
+                        <span className="text-[9px] font-mono-num font-bold">{lockLabel}</span>
+                      </button>
+                    );
+                  }
+
                   return (
                     <button
                       key={drink.id}
@@ -287,9 +328,28 @@ export function OrderInputPanel({
               </div>
               <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
                 {MENU_SIZES.map((size) => {
+                  const isUnlocked = unlockedSizes.includes(size.id);
                   const count = selectedDrink ? input.drinkSizes[selectedDrink][size.id] : 0;
                   const active = count > 0;
-                  const disabled = !selectedDrink;
+                  const disabled = !selectedDrink || !isUnlocked;
+
+                  if (!isUnlocked) {
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        disabled
+                        className="rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-none bg-[#DFD1B5] border-2 border-[#A89174] text-[#7D654C] opacity-65 cursor-not-allowed"
+                      >
+                        <span className="text-xs font-bold font-pixel inline-flex items-center gap-0.5">
+                          <Lock className="w-2.5 h-2.5" />
+                          {size.name}
+                        </span>
+                        <span className="text-[9px] font-mono-num font-bold mt-0.5">Day2〜</span>
+                      </button>
+                    );
+                  }
+
                   return (
                     <button
                       key={size.id}
@@ -345,14 +405,34 @@ export function OrderInputPanel({
                 <span className={isOptionRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                   3. オプション（全員合計）
                 </span>
-                {isOptionRowGuided && (
+                {isOptionRowGuided ? (
                   <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
-                )}
+                ) : !unlockedOptions ? (
+                  <span className="text-[#7D654C] font-mono-num font-bold inline-flex items-center gap-0.5">
+                    <Lock className="w-2.5 h-2.5" />
+                    Day2〜
+                  </span>
+                ) : null}
               </div>
               <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
                 {MENU_OPTIONS.map((opt) => {
                   const count = input.options[opt.id];
                   const active = count > 0;
+
+                  if (!unlockedOptions) {
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled
+                        className="rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-none bg-[#DFD1B5] border-2 border-[#A89174] text-[#7D654C] opacity-65 cursor-not-allowed"
+                      >
+                        <span className="text-[11px] font-bold whitespace-nowrap">{opt.name}</span>
+                        <span className="text-[9px] font-mono-num mt-0.5">Day2〜</span>
+                      </button>
+                    );
+                  }
+
                   return (
                     <button
                       key={opt.id}
@@ -378,11 +458,14 @@ export function OrderInputPanel({
                 })}
                 <button
                   type="button"
+                  disabled={!unlockedOptions}
                   onClick={handleResetOptions}
-                  className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn cursor-pointer ${
-                    totals.options > 0
-                      ? 'bg-[#E8D2AB] text-[#2B1B12]'
-                      : 'bg-[#DFCEAE] text-[#8A6B4A]'
+                  className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn ${
+                    !unlockedOptions
+                      ? 'bg-[#DFD1B5] border-[#A89174] text-[#7D654C] opacity-55 cursor-not-allowed'
+                      : totals.options > 0
+                        ? 'bg-[#E8D2AB] text-[#2B1B12] cursor-pointer'
+                        : 'bg-[#DFCEAE] text-[#8A6B4A] cursor-pointer'
                   }`}
                 >
                   <RotateCcw className="w-3 h-3 shrink-0" />
@@ -405,14 +488,36 @@ export function OrderInputPanel({
                 <span className={isSideRowGuided ? 'text-[#8A3B08]' : 'text-[#6A4A33]'}>
                   4. 軽食（全員合計）
                 </span>
-                {isSideRowGuided && (
+                {isSideRowGuided ? (
                   <span className="text-[#8A3B08] font-pixel font-bold">◀ 次ここ</span>
-                )}
+                ) : !allowSides ? (
+                  <span className="text-[#7D654C] font-bold inline-flex items-center gap-0.5">
+                    <Lock className="w-2.5 h-2.5" />
+                    移動販売外
+                  </span>
+                ) : null}
               </div>
               <div className="flex-1 min-h-[38px] grid grid-cols-4 gap-1.5">
                 {MENU_SIDES.map((side) => {
                   const count = input.sides[side.id];
                   const active = count > 0;
+
+                  if (!allowSides) {
+                    return (
+                      <button
+                        key={side.id}
+                        type="button"
+                        disabled
+                        className="rounded-lg px-1 py-0.5 flex flex-col items-center justify-center leading-none bg-[#DFD1B5] border-2 border-[#A89174] text-[#7D654C] opacity-60 cursor-not-allowed"
+                      >
+                        <span className="text-[10px] font-bold whitespace-nowrap">
+                          {side.shortName}
+                        </span>
+                        <span className="text-[9px] mt-0.5">対象外</span>
+                      </button>
+                    );
+                  }
+
                   return (
                     <button
                       key={side.id}
@@ -440,11 +545,14 @@ export function OrderInputPanel({
                 })}
                 <button
                   type="button"
+                  disabled={!allowSides}
                   onClick={handleResetSides}
-                  className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn cursor-pointer ${
-                    totals.sides > 0
-                      ? 'bg-[#E8D2AB] text-[#2B1B12]'
-                      : 'bg-[#DFCEAE] text-[#8A6B4A]'
+                  className={`rounded-lg px-1 py-0.5 flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap retro-btn ${
+                    !allowSides
+                      ? 'bg-[#DFD1B5] border-[#A89174] text-[#7D654C] opacity-55 cursor-not-allowed'
+                      : totals.sides > 0
+                        ? 'bg-[#E8D2AB] text-[#2B1B12] cursor-pointer'
+                        : 'bg-[#DFCEAE] text-[#8A6B4A] cursor-pointer'
                   }`}
                 >
                   <RotateCcw className="w-3 h-3 shrink-0" />
@@ -460,14 +568,22 @@ export function OrderInputPanel({
       <div className="shrink-0 h-12 wood-bar border-t-2 border-[#24150C] px-2.5 flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)] text-[#FAF3E3]">
         <div className="flex items-baseline gap-1.5 min-w-0 text-[11px] font-mono-num font-bold text-[#F3DFBC] truncate">
           <span className="whitespace-nowrap">飲料{totals.drinks}</span>
-          <span aria-hidden="true" className="text-[#8C6543]">
-            ·
-          </span>
-          <span className="whitespace-nowrap">OP{totals.options}</span>
-          <span aria-hidden="true" className="text-[#8C6543]">
-            ·
-          </span>
-          <span className="whitespace-nowrap">軽食{totals.sides}</span>
+          {unlockedOptions && (
+            <>
+              <span aria-hidden="true" className="text-[#8C6543]">
+                ·
+              </span>
+              <span className="whitespace-nowrap">OP{totals.options}</span>
+            </>
+          )}
+          {allowSides && (
+            <>
+              <span aria-hidden="true" className="text-[#8C6543]">
+                ·
+              </span>
+              <span className="whitespace-nowrap">軽食{totals.sides}</span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -482,7 +598,9 @@ export function OrderInputPanel({
           <button
             type="button"
             onClick={onConfirm}
-            className="px-4 py-2 text-xs font-bold font-pixel text-[#FAF3E3] bg-[#3F6F46] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            className={`px-4 py-2 text-xs font-bold font-pixel text-[#FAF3E3] bg-[#3F6F46] rounded-md retro-btn inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+              isReadyToConfirm ? 'ring-2 ring-[#F8DA8A] ring-offset-1 ring-offset-[#3B2416]' : ''
+            }`}
           >
             <Check className="w-3.5 h-3.5" />
             確定！
